@@ -1,0 +1,98 @@
+[
+  {
+    "id": "orr_rail_odm",
+    "name": "ORR Rail Origin-Destination Matrix 2025-26",
+    "mode": "rail",
+    "coverage": "Great Britain mainline stations",
+    "period": "2025\u201326",
+    "metric": "estimated passenger journeys between station pairs",
+    "source_url": "https://raildata.org.uk/dataProduct/P-4b52b4bc-d0fb-46fb-9651-8c76f909a983/overview",
+    "access": "Open Government Licence 3; subscribe on marketplace",
+    "limitation": "Ticket-based estimates; excludes ticketless and non-mainline journeys",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "orr_station_use",
+    "name": "ORR station and regional use",
+    "mode": "rail",
+    "coverage": "Great Britain",
+    "period": "annual",
+    "metric": "entries, exits, interchanges and busiest flows",
+    "source_url": "https://dataportal.orr.gov.uk/statistics/usage/regional-rail-usage/",
+    "access": "Public statistics",
+    "limitation": "Station totals not unique passengers",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "caa_domestic",
+    "name": "CAA table 12.2 Domestic Air Passenger Route Analysis",
+    "mode": "air",
+    "coverage": "UK reporting airports",
+    "period": "2025 annual and monthly releases",
+    "metric": "passenger traffic by domestic airport pair",
+    "source_url": "https://www.caa.co.uk/data-and-analysis/uk-aviation-market/airports/uk-airport-data/uk-airport-data-2025/annual-2025/",
+    "access": "Public; CAA attribution and no onward sale",
+    "limitation": "Existing air traffic not latent demand; avoid double counting table 12.3",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "caa_survey",
+    "name": "CAA Departing Passenger Survey",
+    "mode": "air",
+    "coverage": "surveyed UK airports",
+    "period": "annual",
+    "metric": "passenger survey characteristics, customised extracts",
+    "source_url": "https://www.caa.co.uk/data-and-analysis/uk-aviation-market/consumer-research/departing-passenger-survey/detailed-survey-results/",
+    "access": "Public summary; bespoke fee and terms",
+    "limitation": "No personal contact list; sample coverage varies",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "coach_bods",
+    "name": "DFT coach open data",
+    "mode": "coach",
+    "coverage": "published coach services",
+    "period": "current timetable",
+    "metric": "routes stops scheduled trips",
+    "source_url": "https://data.bus-data.dft.gov.uk/coach/download",
+    "access": "Check dataset licence",
+    "limitation": "Timetables measure supply, not observed passenger counts",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "dft_nts",
+    "name": "National Travel Survey time patterns",
+    "mode": "multimodal",
+    "coverage": "England residents, GB travel",
+    "period": "annual",
+    "metric": "trip frequencies by mode purpose time day/month",
+    "source_url": "https://www.gov.uk/government/statistical-data-sets/nts05-trips",
+    "access": "Public tables",
+    "limitation": "Sample survey; does not sample Scotland/Wales residents",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "ew_mobility",
+    "name": "England and Wales survey-calibrated OD matrices",
+    "mode": "multimodal",
+    "coverage": "England and Wales MSOAs",
+    "period": "Sep 2024\u2013Sep 2025",
+    "metric": "modelled trip counts by geography and mode",
+    "source_url": "https://zenodo.org/records/22546252",
+    "access": "Check dataset licence and download size",
+    "limitation": "Estimated/calibrated; not individual journeys",
+    "import_status": "not_imported"
+  },
+  {
+    "id": "visitbritain",
+    "name": "Great Britain Tourism Survey",
+    "mode": "leisure",
+    "coverage": "Great Britain",
+    "period": "2024 and later releases",
+    "metric": "day and overnight domestic travel survey",
+    "source_url": "https://www.visitbritain.org/media/4438/download",
+    "access": "Public summaries; check terms",
+    "limitation": "Survey estimates; regional demand rather than exact routes",
+    "import_status": "not_imported"
+  }
+]

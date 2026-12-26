@@ -1,0 +1,39 @@
+✔ valid return and deterministic IDs (2.113568ms)
+✔ capacity is never exceeded; full is not automatically confirmed (0.387632ms)
+✔ return protection requires both flights to be approved (0.198833ms)
+✔ invalid inputs cannot be reserved (0.521269ms)
+✔ unverified, missing and expired aircraft cannot be offered (0.230601ms)
+✔ flexible travel interest holds no flight or seat (0.313222ms)
+✔ owner interest remains pending and validates location, seats, date and windows (0.774613ms)
+✔ web and backend share identical rules and catalog (0.814351ms)
+✔ identity API result cannot be forged by sandbox or another account (113.858716ms)
+✔ checkout only for own fully reserved operator-approved flights, and never live keys (2.003135ms)
+✔ deduplicate route demand, count flexible seats once, match compatible aircraft, protect contact privacy (1.257685ms)
+✔ interest-only passenger, aircraft, anonymous matching, dashboard and withdrawal UI (504.989964ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 959.575462
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> build
+> vite build
+
+vite v6.4.6 building for production...
+transforming...
+✓ 27 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                          0.42 kB │ gzip:   0.30 kB
+dist/assets/index-qIPDwRA0.css           9.23 kB │ gzip:   2.88 kB
+dist/assets/index.esm-i2Lfy5jb.js        1.31 kB │ gzip:   0.74 kB
+dist/assets/index.esm-DY4erJe8.js       12.69 kB │ gzip:   3.80 kB
+dist/assets/index-BWF-7IRC.js           46.12 kB │ gzip:  13.92 kB
+dist/assets/index.esm2017-Du_VomL_.js   51.82 kB │ gzip:  13.00 kB
+dist/assets/index.esm-BkAbiARu.js      196.82 kB │ gzip:  39.39 kB
+dist/assets/index.esm-DlQzb8tG.js      450.63 kB │ gzip: 112.00 kB
+✓ built in 1.91s

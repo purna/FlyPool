@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none">
+ <title>FlyPool</title>
+ <rect x="2" y="2" width="96" height="96" rx="28" fill="#10353c"/>
+ <path d="M18 72 C27 45 48 30 77 30" stroke="#6a8e88" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 6"/>
+ <path d="M18 72 C37 73 43 51 61 43" stroke="#bdf5c8" stroke-width="4.8" stroke-linecap="round"/>
+ <circle cx="18" cy="72" r="5" fill="#bdf5c8"/>
+ <path d="m79 20-8 29-9-9-16-1 33-19Z" fill="#bdf5c8"/>
+ <path d="m62 40-3 11 12-2" fill="#78dba6"/>
+ <circle cx="77" cy="72" r="4" fill="#70bda0"/>
+</svg>

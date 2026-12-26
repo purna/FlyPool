@@ -1,0 +1,115 @@
+icao,name,category
+EGPD,Aberdeen,certificate
+EGAC,Belfast City,certificate
+EGAA,Belfast International,certificate
+EGPL,Benbecula,certificate
+EGBB,Birmingham,certificate
+EGHH,Bournemouth,certificate
+EGGD,Bristol,certificate
+EGSC,Cambridge,certificate
+EGEC,Campbeltown,certificate
+EGFF,Cardiff,certificate
+EGPN,Dundee,certificate
+EGNX,East Midlands,certificate
+EGPH,Edinburgh,certificate
+EGTE,Exeter,certificate
+EGPF,Glasgow,certificate
+EGNR,Hawarden,certificate
+EGNJ,Humberside,certificate
+EGPE,Inverness,certificate
+EGPI,Islay,certificate
+EGPA,Kirkwall,certificate
+EGNM,Leeds Bradford,certificate
+EGGP,Liverpool,certificate
+EGLC,London City,certificate
+EGKK,London Gatwick,certificate
+EGLL,London Heathrow,certificate
+EGSS,London Stansted,certificate
+EGAE,Londonderry Eglinton,certificate
+EGGW,Luton,certificate
+EGCC,Manchester,certificate
+EGNT,Newcastle,certificate
+EGHQ,Newquay,certificate
+EGSH,Norwich,certificate
+EGTK,Oxford,certificate
+EGPK,Prestwick,certificate
+EGHI,Southampton,certificate
+EGMC,Southend,certificate
+EGPO,Stornoway,certificate
+EGPB,Sumburgh,certificate
+EGNV,Teesside International,certificate
+EGPU,Tiree,certificate
+EGPC,Wick,certificate
+EGSL,Andrewsfield,licence
+EGPR,Barra,licence
+EGKB,Biggin Hill,licence
+EGLK,Blackbushe,licence
+EGNH,Blackpool,licence
+EGCK,Caernarfon,licence
+EGLJ,Chalgrove,licence
+EGHR,Chichester Goodwood,licence
+EGEL,Coll,licence
+EGEY,Colonsay,licence
+EGHA,Compton Abbas,licence
+EGTC,Cranfield,licence
+EGPG,Cumbernauld,licence
+EGLD,Denham,licence
+EGBD,Derby,licence
+EGTU,Dunkeswell,licence
+EGSU,Duxford,licence
+EGSR,Earls Colne,licence
+EGED,Eday,licence
+EGTR,Elstree,licence
+EGAB,Enniskillen,licence
+EGEF,Fair Isle,licence
+EGTF,Fairoaks,licence
+EGLF,Farnborough,licence
+EGCL,Fenland,licence
+EGBJ,Gloucestershire,licence
+EGFE,Haverfordwest,licence
+EGKH,Headcorn,licence
+EGBP,Kemble,licence
+EGHC,Lands End,licence
+EGCM,Leeds East,licence
+EGHF,Lee-on-Solent,licence
+EGBG,Leicester,licence
+EGLW,London Heliport,licence
+EGMD,Lydd,licence
+EGCB,Manchester Barton,licence
+EGNF,Netherthorpe,licence
+EGAD,Newtownards,licence
+EGEN,North Ronaldsay,licence
+EGEO,Oban,licence
+EGSV,Old Buckenham,licence
+EGEP,Papa Westray,licence
+EGHK,Penzance,licence
+EGPT,Perth,licence
+EGDP,Portland,licence
+EGKR,Redhill,licence
+EGNE,Retford Gamston,licence
+EGTO,Rochester,licence
+EGES,Sanday,licence
+EGCJ,Sherburn-in-Elmet,licence
+EGBS,Shobdon,licence
+EGKA,Shoreham,licence
+EGCV,Sleap,licence
+EGDX,St Athan,licence
+EGHE,St Mary's,licence
+EGSG,Stapleford,licence
+EGER,Stronsay,licence
+EGFH,Swansea,licence
+EGBM,Tatenhill,licence
+EGHO,Thruxton,licence
+EGET,Tingwall Lerwick,licence
+EGHT,Tresco,licence
+EGNL,Walney,licence
+EGNO,Warton,licence
+EGBW,Wellesbourne Mountford,licence
+EGCW,Welshpool,licence
+EGFA,West Wales Aberporth,licence
+EGEW,Westray,licence
+EGLM,White Waltham,licence
+EGNW,Wickenby,licence
+EGBO,Wolverhampton,licence
+EGTB,Wycombe,licence
+EGHG,Yeovil,licence

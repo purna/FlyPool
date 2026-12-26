@@ -1,0 +1,32 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {JSDOM} from 'jsdom';
+test('interest-only passenger, aircraft, anonymous matching, dashboard and withdrawal UI',async()=>{
+ const dom=new JSDOM('<div id="app"></div>',{url:'http://localhost:5173/'});
+ globalThis.document=dom.window.document;globalThis.localStorage=dom.window.localStorage;
+ await import('./main.mjs');
+ const $=s=>document.querySelector(s);
+ const wait=async(predicate)=>{for(let n=0;n<100;n++){if(predicate())return;await new Promise(r=>setTimeout(r,10))}throw Error('Timed out waiting for UI')};
+ const submit=selector=>$(selector).dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
+ const nav=tab=>$('button[data-tab="'+tab+'"]').click();
+ assert.match($('#mode').textContent,/Local preview/);assert.equal($('#from').options.length,110);
+ submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('contact email'));
+ for(let i=0;i<3;i++){nav('search');$('#contactEmail').value='test'+i+'@example.invalid';$('#contactConsent').checked=true;submit('#bookingForm');await wait(()=>document.querySelectorAll('.withdraw-interest').length===i+1);}
+ assert.match($('#bookingList').textContent,/No seats held or payment taken/);assert.equal($('#join'),null);
+ nav('owner');await wait(()=>$('#ownerList').textContent.includes('No aircraft registered.'));
+ for(const [key,value] of Object.entries({registration:'TEST-ONLY',aircraftType:'Test fixture',ownerName:'Test',email:'test@example.invalid',seats:'3',homeAirport:'ESH',currentAirport:'ESH'}))$('#'+key).value=value;
+ $('#locationConfirmed').checked=true;$('#ownerContactConsent').checked=true;
+ submit('#ownerForm');await wait(()=>$('#ownerList').textContent.includes('TEST-ONLY'));
+ await wait(()=>$('#ownerMatches').textContent.includes('3 interested passengers'));
+ assert.match($('#ownerMatches').textContent,/Potential full-aircraft demand/);assert.equal($('#ownerMatches').textContent.includes('@example.invalid'),false);
+ $('.edit-aircraft').click();assert.equal($('#locationConfirmed').checked,false);$('#currentAirport').value='EGKB';$('#locationConfirmed').checked=true;$('#ownerContactConsent').checked=true;
+ submit('#ownerForm');await wait(()=>$('#ownerList').textContent.includes('Biggin Hill'));
+ assert.equal(JSON.parse(localStorage.getItem('skypool-aircraft-interest-v1')).length,1);
+ nav('operator');await wait(()=>$('#operatorList').textContent.includes('Highest-interest routes'));assert.equal($('.approve'),null);
+ nav('account');await wait(()=>$('#accountPanel').textContent.includes('Local preview'));assert.equal($('#authForm'),null);
+ nav('bookings');await wait(()=>document.querySelectorAll('.withdraw-interest').length===3);$('.withdraw-interest').click();await wait(()=>document.querySelectorAll('.withdraw-interest').length===2);
+ nav('owner');await wait(()=>$('#ownerMatches').textContent.includes('No compatible demand'));
+ nav('search');$('#from').value='EGKB';$('#from').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal($('#map').innerHTML.includes('NaN'),false);
+ $('#to').value='EGKB';submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('different airports'));
+ dom.window.close();
+});
