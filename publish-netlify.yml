@@ -1,0 +1,78 @@
+name: Build FlyPool website
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - '.github/workflows/publish.yml'
+      - 'netlify.toml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flypool-web
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test website
+        run: npm test
+
+      - name: Build website into root dist
+        env:
+          FLYPOOL_PUBLIC_URL: https://flypool.netlify.app/
+          # Optional public Firebase client configuration. Leave unset for demo mode.
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_USE_EMULATORS: 'false'
+        run: npm run build -- --outDir "$GITHUB_WORKSPACE/dist" --emptyOutDir
+
+      - name: Verify publish directory
+        working-directory: .
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          test -s dist/social/flypool-social.jpg
+          if find dist -type f \( -iname '*.sqlite' -o -iname '*.db' -o -iname '*.csv' -o -iname '*.zip' -o -name '.env*' \) | grep -q .; then
+            echo "::error::Unexpected private or archive file in dist"
+            exit 1
+          fi
+          du -sh dist
+
+      - name: Upload website for download
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: flypool-dist
+          path: dist
+          if-no-files-found: error
+          retention-days: 1

@@ -1,0 +1,10 @@
+# Netlify builds and publishes only the FlyPool web application.
+[build]
+  base = "web"
+  command = "npm test && npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  FLYPOOL_PUBLIC_URL = "https://flypool.netlify.app/"
+  VITE_FIREBASE_USE_EMULATORS = "false"
