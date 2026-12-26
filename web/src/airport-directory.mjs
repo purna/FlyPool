@@ -22,7 +22,7 @@ export function airportDirections(a){
 export function airportDirectoryMarkup(){
  return `<section id="airports" hidden><div class="page-heading airport-page-heading"><div><h1>Explore UK airports</h1><p>Discover regional airports and smaller airfields near you.</p></div><span class="airport-directory-total" id="airportDirectoryTotal"></span></div>
  <div class="airport-filters panel"><label>Search airports<input type="search" id="airportSearch" placeholder="Name, place or airport code" autocomplete="off"></label><label>Country<select id="airportRegion"><option value="">All UK countries</option><option value="GB-ENG">England</option><option value="GB-SCT">Scotland</option><option value="GB-WLS">Wales</option><option value="GB-NIR">Northern Ireland</option></select></label><label>Airport type<select id="airportSize"><option value="">All airport types</option><option value="small_airport">Small airfields</option><option value="medium_airport">Regional / medium airports</option><option value="large_airport">Large airports</option></select></label><button type="button" class="plain" id="airportClear">Clear filters</button></div>
- <div class="airport-explorer"><div class="airport-map-panel panel"><div class="airport-map-heading"><div><h2>Airport network</h2><p id="airportCount" role="status"></p></div><div class="airport-map-controls"><button type="button" id="airportZoomOut" aria-label="Zoom out">−</button><button type="button" id="airportZoomIn" aria-label="Zoom in">+</button><button type="button" id="airportMapReset" aria-label="Reset map view">↺</button></div></div><div class="airport-map-canvas" id="airportMapCanvas"></div><div class="airport-map-legend"><span><i class="airport-legend-small"></i> Small</span><span><i class="airport-legend-medium"></i> Regional</span><span><i class="airport-legend-large"></i> Large</span><span><i class="airport-legend-selected"></i> Selected</span></div><p class="airport-map-credit">Coastline: Natural Earth · Airport reference data: OurAirports · Not for flight navigation</p></div>
+ <div class="airport-explorer"><div class="airport-map-panel panel"><div class="airport-map-heading"><div><h2>Airport network</h2><p id="airportCount" role="status"></p></div><div class="airport-map-controls"><button type="button" id="airportZoomOut" aria-label="Zoom out">−</button><button type="button" id="airportZoomIn" aria-label="Zoom in">+</button><button type="button" id="airportMapReset" aria-label="Reset map view">↺</button></div></div><div class="airport-map-canvas" id="airportMapCanvas"></div><div class="airport-leaflet" id="airportLeaflet" hidden></div><div class="airport-map-legend"><span><i class="airport-legend-small"></i> Small</span><span><i class="airport-legend-medium"></i> Regional</span><span><i class="airport-legend-large"></i> Large</span><span><i class="airport-legend-selected"></i> Selected</span></div><p class="airport-map-credit">Coastline: Natural Earth · Map data © OpenStreetMap contributors · Airport reference data: OurAirports · Not for flight navigation</p></div>
  <div class="airport-sidebar"><div class="panel airport-details" id="airportDetails" aria-live="polite"><h2>Select an airport</h2><p>Choose a marker or an airport from the list to view its details and directions.</p></div><div class="panel airport-list-panel"><div class="section-heading"><h2>Airport directory</h2><span id="airportListCount" class="airport-list-count"></span></div><div id="airportDirectoryList" class="airport-directory-list"></div></div></div></div>
  <div class="info airport-disclaimer"><strong>Directory, not confirmed services.</strong> Based on the 110 fixed-wing candidate aerodromes in FlyPool’s CAA directory snapshot. Some sites are private, restricted, seasonal or require prior permission. Airfield category and scheduled service information do not establish suitability for small aircraft or commercial passenger operations. Confirm access and the appropriate passenger entrance with the airport before travelling.</div></section>`;
 }
@@ -68,18 +68,70 @@ export function initAirportDirectory(root,airports,onUse){
  function select(id,{focus=false,zoomTo=false}={}){
   if(!byId.has(id))return;
   selected=id;
-  if(zoomTo&&located(byId.get(id))){center=project(byId.get(id).lon,byId.get(id).lat);zoom=Math.max(2,zoom);}
+  if(leafletActive){for(const [mid,m] of markerById){const a=byId.get(mid);m.setStyle(mid===selected?{radius:a.size==='large_airport'?8.5:a.size==='medium_airport'?7:6,weight:2.5,fillColor:'#5fd6a4'}:{radius:a.size==='large_airport'?6.5:a.size==='medium_airport'?5:4,weight:1.5,fillColor:a.size==='small_airport'?'#7fd6a8':a.size==='large_airport'?'#f4c76f':'#8fd0e8'});}
+   if(zoomTo)revealOnMap(true);else{const m=markerById.get(selected);if(m)m.openPopup(m.getPopup(),[byId.get(selected).lat,byId.get(selected).lon],{animate:false});}
+  }else if(zoomTo&&located(byId.get(id))){center=project(byId.get(id).lon,byId.get(id).lat);zoom=Math.max(2,zoom);}
   drawMap();drawList();drawDetails();
   if(focus)$('#airportDetails h2')?.scrollIntoView?.({block:'nearest',behavior:'auto'});
  }
  function refresh(){
   results=getResults();if(!results.some(a=>a.id===selected))selected=null;
-  $('#airportCount').textContent=`${results.filter(located).length} mapped airports · select a marker`;
+  $('#airportCount').textContent=leafletActive?`${results.filter(located).length} airports · click a marker for details`:`${results.filter(located).length} mapped airports · select a marker`;
   $('#airportListCount').textContent=String(results.length);
-  drawMap();drawList();drawDetails();
+  updateMarkers();drawMap();drawList();drawDetails();
  }
  for(const id of ['#airportSearch','#airportRegion','#airportSize']){
   $(id).addEventListener(id==='#airportSearch'?'input':'change',refresh);
+ }
+ // Real tile map (Leaflet + OpenStreetMap). Falls back to the stylised SVG map when
+ // Leaflet cannot run (e.g. test DOM): hidden behind devicePixelRatio, which real browsers have.
+ let leafletMap=null,markerById=new Map(),leafletActive=false;
+ const sizeClass=a=>a.size==='small_airport'?'small':a.size==='large_airport'?'large':'medium';
+ async function tryInitLeaflet(){
+  if(leafletActive||leafletMap||typeof window==='undefined'||!window.devicePixelRatio)return;
+  try{
+   const L=await import('leaflet');
+   await import('leaflet/dist/leaflet.css');
+   const el=$('#airportLeaflet');
+   el.hidden=false;
+   $('#airportMapCanvas').hidden=true;
+   leafletMap=L.map(el,{attributionControl:true,zoomControl:true}).setView([54.5,-3.4],6);
+   leafletMap.attributionControl.setPrefix('');
+   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(leafletMap);
+   for(const a of data.filter(located)){
+    const marker=L.circleMarker([a.lat,a.lon],{radius:a.size==='large_airport'?6.5:a.size==='medium_airport'?5:4,color:'#1d5c50',weight:1.5,fillColor:a.size==='small_airport'?'#7fd6a8':a.size==='large_airport'?'#f4c76f':'#8fd0e8',fillOpacity:.92}).addTo(leafletMap);
+    marker.bindPopup(()=>popupHtml(a),{maxWidth:260});
+    marker.on('click',()=>{select(a.id);});
+    markerById.set(a.id,marker);
+   }
+   leafletMap.on('popupopen',e=>{
+    const id=e.popup._airportId;
+    e.popup.getElement().querySelectorAll('[data-use-airport]').forEach(b=>b.addEventListener('click',()=>{onUse(b.dataset.useAirport,id);leafletMap.closePopup();}));
+   });
+   leafletActive=true;
+   for(const id of ['#airportZoomOut','#airportZoomIn','#airportMapReset'])$(id).hidden=true;
+   // The tab may be hidden or later re-hidden; Leaflet needs a nudge whenever size changes 0<->N.
+   if(window.ResizeObserver)new ResizeObserver(()=>leafletMap.invalidateSize()).observe(el);
+   else setTimeout(()=>leafletMap.invalidateSize(),100);
+   updateMarkers();
+   if(selected)revealOnMap(false);
+  }catch{return; /* keep SVG fallback */}
+ }
+ function popupHtml(a){
+  const d=airportDirections(a);
+  return `<div class="airport-popup"><strong>${esc(a.catalogueName)}</strong> <span class="airport-popup-code">${esc(a.iata||a.icao)}</span><br><small>${esc(sizeLabel(a))} · ${esc(regions[a.region]||'UK')} · ${esc(a.town||a.city)}</small><div class="airport-popup-links"><a href="${esc(d.google)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><a href="${esc(d.waze)}" target="_blank" rel="noopener noreferrer">Waze ↗</a></div><div class="airport-popup-actions"><button type="button" class="primary" data-use-airport="from">Fly from here</button><button type="button" data-use-airport="to">Fly to here</button></div></div>`;
+ }
+ function updateMarkers(){
+  if(!leafletActive)return;
+  const ids=new Set(results.map(a=>a.id));
+  for(const [id,m] of markerById)m.getElement()?.classList.toggle('airport-marker-hidden',!ids.has(id));
+ }
+ function revealOnMap(zoomTo=true){
+  if(!leafletActive)return;
+  const a=byId.get(selected);if(!a||!located(a))return;
+  if(zoomTo)leafletMap.setView([a.lat,a.lon],Math.max(leafletMap.getZoom(),9),{animate:true});
+  const m=markerById.get(selected);
+  if(m){m.setStyle({radius:a.size==='large_airport'?8.5:a.size==='medium_airport'?7:6,weight:2.5,fillColor:'#5fd6a4'});leafletMap.openPopup(m.getPopup(),[a.lat,a.lon],{animate:false});}
  }
  $('#airportClear').onclick=()=>{for(const id of ['#airportSearch','#airportRegion','#airportSize'])$(id).value='';zoom=1;center=[mapWidth/2,mapHeight/2];refresh();};
  $('#airportDirectoryList').onclick=e=>{const b=e.target.closest('[data-airport-id]');if(b)select(b.dataset.airportId,{zoomTo:true});};
@@ -98,6 +150,7 @@ export function initAirportDirectory(root,airports,onUse){
  canvas.addEventListener('pointerdown',e=>{if(zoom<=1||e.target.closest('[data-airport-id]'))return;drag={x:e.clientX,y:e.clientY,center:[...center]};canvas.setPointerCapture?.(e.pointerId);});
  canvas.addEventListener('pointermove',e=>{if(!drag)return;const rect=canvas.getBoundingClientRect(),ratio=Math.max(mapWidth/rect.width,mapHeight/rect.height)/zoom;center=[drag.center[0]-(e.clientX-drag.x)*ratio,drag.center[1]-(e.clientY-drag.y)*ratio];updateView();});
  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,()=>{drag=null;});
+ tryInitLeaflet();
  refresh();
  return {select,refresh};
 }
