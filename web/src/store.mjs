@@ -17,22 +17,41 @@ export async function makeStore(){
   async interests(){return read()},
  async withdrawInterest(id){save(read().filter(r=>r.id!==id))},
  async withdrawAircraft(id){localStorage.setItem(ownerKey,JSON.stringify((await this.aircraftInterests()).filter(r=>r.id!==id)))},
+ async resetPassword(){throw Error('Password reset needs the connected account service — not available in local preview.')},
+ async updateProfile(){throw Error('Profiles need the connected account service — not available in local preview.')},
+ async beginEmailChange(){throw Error('Email changes need the connected account service — not available in local preview.')},
+ async changePassword(){throw Error('Password changes need the connected account service — not available in local preview.')},
+ async mfaFactors(){return []},
+ async startTotpEnrollment(){throw Error('Two-factor authentication needs the connected account service — not available in local preview.')},
  async ownerMatches(){return {matches:matchAircraft(aggregateDemand(read()),await this.aircraftInterests(),{privacyMinimum:3}),capped:false}},
  async demandDashboard(){return {routes:aggregateDemand(read()),corridors:rankCorridors(aggregateDemand(read())),matches:matchAircraft(aggregateDemand(read()),await this.aircraftInterests()),capped:false}},
   async approve(){throw Error('No verified aircraft available.')},
   reset(){localStorage.removeItem(demoKey);localStorage.removeItem(ownerKey)}
  };
- const [{initializeApp},{getAuth,signInAnonymously,connectAuthEmulator,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,sendEmailVerification,signOut},{getFirestore,doc,getDoc,getDocs,collection,query,where,connectFirestoreEmulator},{getFunctions,httpsCallable,connectFunctionsEmulator}]=await Promise.all([import('firebase/app'),import('firebase/auth'),import('firebase/firestore'),import('firebase/functions')]);
+ const [{initializeApp},{getAuth,signInAnonymously,connectAuthEmulator,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,sendEmailVerification,signOut,sendPasswordResetEmail,updateProfile,updatePassword,reauthenticateWithCredential,verifyBeforeEmailUpdate,multiFactor,getMultiFactorResolver,TotpMultiFactorGenerator},{getFirestore,doc,getDoc,getDocs,collection,query,where,connectFirestoreEmulator},{getFunctions,httpsCallable,connectFunctionsEmulator}]=await Promise.all([import('firebase/app'),import('firebase/auth'),import('firebase/firestore'),import('firebase/functions')]);
  const app=initializeApp({apiKey:env.VITE_FIREBASE_API_KEY,authDomain:env.VITE_FIREBASE_AUTH_DOMAIN,projectId:env.VITE_FIREBASE_PROJECT_ID,appId:env.VITE_FIREBASE_APP_ID});
  const auth=getAuth(app),db=getFirestore(app),fn=getFunctions(app,'europe-west2');
  if(env.VITE_FIREBASE_USE_EMULATORS==='true'){connectAuthEmulator(auth,'http://localhost:9099',{disableWarnings:true});connectFirestoreEmulator(db,'localhost',8080);connectFunctionsEmulator(fn,'localhost',5001)}
  await auth.authStateReady();if(!auth.currentUser)await signInAnonymously(auth);
  return {mode:'Firebase',
- async account(){const u=auth.currentUser;await u.reload();await u.getIdToken(true);const token=await u.getIdTokenResult();return {email:u.email,emailVerified:u.emailVerified,admin:token.claims.admin===true}},
+ async account(){const u=auth.currentUser;await u.reload();await u.getIdToken(true);const token=await u.getIdTokenResult();return {email:u.email,emailVerified:u.emailVerified,displayName:u.displayName,admin:token.claims.admin===true}},
  async createAccount(email,password){const user=auth.currentUser;if(!user.isAnonymous)throw Error('You already have an account.');await linkWithCredential(user,EmailAuthProvider.credential(email,password));await sendEmailVerification(auth.currentUser)},
  async signIn(email,password){await signInWithEmailAndPassword(auth,email,password)},
  async logout(){await signOut(auth);await signInAnonymously(auth)},
  async resendEmail(){await sendEmailVerification(auth.currentUser)},
+ async resetPassword(email){await sendPasswordResetEmail(auth,email)},
+ async updateProfile(displayName){await updateProfile(auth.currentUser,{displayName})},
+ async beginEmailChange(newEmail){await verifyBeforeEmailUpdate(auth.currentUser,newEmail)},
+ async changePassword(currentPassword,newPassword){const u=auth.currentUser;await reauthenticateWithCredential(u,EmailAuthProvider.credential(u.email,currentPassword));await updatePassword(u,newPassword)},
+ async mfaFactors(){return multiFactor(auth.currentUser).enrolledFactors.map(f=>({id:f.uid,displayName:f.displayName||'Authenticator app',factorId:f.factorId}))},
+ async startTotpEnrollment(){const session=await multiFactor(auth.currentUser).getSession();const secret=await TotpMultiFactorGenerator.generateSecret(session);return {secret,uri:secret.generateQrCodeUrl(auth.currentUser.email,'FlyPool')}},
+ async finishTotpEnrollment(secret,code){const assertion=TotpMultiFactorGenerator.assertionWithTotp(secret,code);await multiFactor(auth.currentUser).enrollWithAssertion(assertion,'Authenticator app')},
+ async unenrollMfa(id){await multiFactor(auth.currentUser).unenroll(id)},
+ async signIn(email,password){try{await signInWithEmailAndPassword(auth,email,password)}catch(e){
+  // A 2FA-enabled account asks for the TOTP code at sign-in.
+  if(e?.code==='auth/multi-factor-auth-required'){const err=new Error('Enter the 6-digit code from your authenticator app.');err.mfaResolver=getMultiFactorResolver(auth,e);throw err}
+  throw e}},
+ async resolveMfa(resolver,code){const hint=resolver.hints.find(h=>h.factorId===TotpMultiFactorGenerator.FACTOR_ID)||resolver.hints[0];await resolver.resolveSignIn(TotpMultiFactorGenerator.assertion(hint,code))},
  async beginCheckout(bookingId){return (await httpsCallable(fn,'beginCheckout')({bookingId})).data},
  async refreshCheckout(bookingId){return (await httpsCallable(fn,'refreshCheckout')({bookingId})).data},
  async beginIdentity(){return (await httpsCallable(fn,'beginIdentityVerification')()).data},

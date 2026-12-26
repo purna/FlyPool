@@ -52,7 +52,6 @@ export function renderAirportMap(airports,from,to){
 export function createPickerMap(container,{airports,onSelect,selected=()=>[],maxSelect=0}){
  const maxScale=8,minScale=1;
  const state={scale:1,x:0,y:0,userPos:null,userAccuracy:null,nearbyOnly:false};
- let selectedIds=new Set(selected());
  const clampPan=()=>{
   const vw=mapWidth*state.scale,vh=mapHeight*state.scale;
   state.x=Math.min(0,Math.max(mapWidth-vw,state.x));
@@ -104,7 +103,8 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  };
 
  function renderAirports(){
-  const chosen=new Set(selectedIds);
+  // Read the live getter: a mount-time snapshot goes stale after onSelect.
+  const chosen=new Set(selected());
   const nearIds=new Set(nearby().map(n=>n.p.id));
   const k=state.scale;
   gAirports.innerHTML=airports.filter(located).map(p=>{
@@ -112,7 +112,9 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
    const isSel=chosen.has(p.id),isNear=nearIds.has(p.id);
    let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${(isSel?5:isNear?4:2.6)/k}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
    if(isSel)dot=`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="${10/k}"/>`+dot;
-   if((isSel||isNear)&&k>1.4)dot+=`<text class="uk-airport-code" x="${x+7/k}" y="${y-7/k}" font-size="${11/k}">${escape(p.id)}</text>`;
+   // Dedicated class: .uk-airport-code's CSS font-size would override the
+   // zoom-compensating font-size attribute and blow the codes up when zoomed.
+   if((isSel||isNear)&&k>1.4)dot+=`<text class="picker-code" x="${x+7/k}" y="${y-7/k}" font-size="${11/k}" stroke-width="${3/k}">${escape(p.id)}</text>`;
    return dot;
   }).join('');
  }
