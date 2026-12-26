@@ -244,3 +244,6 @@ img,svg{max-width:100%}
 .airport-marker.private:not(.selected) .airport-marker-dot{fill:#c49af5;stroke:#47336b}
 .airport-map-legend .airport-legend-private{background:#c49af5;border-color:#684393}
 .private-airfield-note{background:#f4ebfd;color:#51356e;padding:10px;border-radius:8px;font-weight:600}
+
+.airport-marker.candidate:not(.selected) .airport-marker-dot{fill:#94a3b8;stroke:#334155}
+.airport-map-legend .airport-legend-candidate{background:#94a3b8;border-color:#64748b}

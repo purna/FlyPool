@@ -1,3 +1,4 @@
+import {airstripCandidates} from './private-airstrip-candidates.mjs';
 // Publicly documented private, unlicensed and permission-controlled aerodromes.
 // Display-only references, reviewed 26 December 2026. Coordinates are approximate
 // map points, not navigation data. Inclusion is not proof of commercial suitability.
@@ -14,7 +15,9 @@ const entries = [
  ['EGFD','Llanbedr Airfield','Llanbedr, Gwynedd','GB-WLS',52.8117,-4.1236,'Contact operator for access and operational status',null,'https://www.smartppr.co.uk/airfields/llanbedr-airport/'],
  ['KERNAN','Kernan Airfield','Tandragee, County Armagh','GB-NIR',54.3872,-6.4005,'Flying club; visiting pilots must request PPR','https://www.kernanvalleyflyingclub.org/for-pilots/airfield-information','https://afors.uk/airfields/kernan']
 ];
-export const privateAirstrips = entries.map(([key,name,town,region,lat,lon,access,website,source]) => {
+const documentedAirstrips = entries.map(([key,name,town,region,lat,lon,access,website,source]) => {
  const icao=/^EG[A-Z]{2}$/.test(key)?key:null;
  return {id:'PRIVATE-'+key,icao:icao||'Not listed',referenceIcao:icao||'Not listed',name,catalogueName:name,city:town,town,region,lat,lon,access,website,source,size:'private_airstrip',category:'directory_only',directoryOnly:true,scheduled:false,operationallyVerified:false};
 });
+
+export const privateAirstrips = [...documentedAirstrips, ...airstripCandidates];

@@ -33,8 +33,10 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  nav('account');await wait(()=>$('#accountPanel').textContent.includes('Local preview'));assert.equal($('#authForm'),null);
  nav('bookings');await wait(()=>document.querySelectorAll('.withdraw-interest').length===3);$('.withdraw-interest').click();await wait(()=>document.querySelectorAll('.withdraw-interest').length===2);
  nav('owner');await wait(()=>$('#ownerMatches').textContent.includes('No compatible demand'));
- nav('airports');assert.equal($('#airports').hidden,false);assert.equal(document.querySelectorAll('.airport-marker').length,121);
+ nav('airports');assert.equal($('#airports').hidden,false);const {airstripCandidates}=await import('./private-airstrip-candidates.mjs');assert.equal(document.querySelectorAll('.airport-marker').length,121+airstripCandidates.length);
  assert.equal(document.querySelectorAll('.airport-marker.private').length,11);
+ assert.equal(document.querySelectorAll('.airport-marker.candidate').length,airstripCandidates.length);
+ if(airstripCandidates.length){$('#airportSize').value='airstrip_candidate';$('#airportSize').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,airstripCandidates.length);$('.airport-list-item').click();assert.equal($('#airportDetails [data-use-airport]'),null);assert.equal($('#airportDetails .airport-directions'),null);$('#airportClear').click();}
  $('#airportSize').value='private_airstrip';$('#airportSize').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,11);
  $('[data-airport-id="PRIVATE-EGKL"].airport-list-item').click();assert.match($('#airportDetails').textContent,/Deanland/);assert.match($('#airportDetails').textContent,/permission before travelling/i);assert.equal($('#airportDetails [data-use-airport]'),null);
  $('#airportClear').click();
