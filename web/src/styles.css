@@ -79,3 +79,10 @@ img,svg{max-width:100%}
  .picker-canvas{height:220px}
  .field-row{grid-template-columns:1fr}
 }
+
+/* ---------- Aircraft operating area ---------- */
+.operating-area{border:1px solid #dbe7e0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f7faf8}
+.area-title{font-weight:700;color:var(--ink);margin:0}
+.area-title small{font-weight:600;color:#6f8c86}
+.operating-area .picker-canvas{height:200px}
+.operating-area label{margin:0}

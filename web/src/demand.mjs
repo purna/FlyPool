@@ -52,7 +52,9 @@ export function matchAircraft(routes,aircraft,{privacyMinimum=1}={}){
    if(r.requests<privacyMinimum||r.date<a.startDate||r.date>a.endDate||!a.weekdays.includes(new Date(r.date+'T12:00:00Z').getUTCDay())||(a.preferredDestination&&a.preferredDestination!==r.to))continue;
    // Respect the owner's declared maximum range; unknown distances fail open so bad data never hides demand.
    if(Number.isFinite(a.maxRangeKm)&&a.maxRangeKm>0){const legKm=airportKm(r.from,r.to);if(legKm!==null&&legKm>a.maxRangeKm)continue;}
-   const location=a.currentAirport===r.from?'reported_current_airport':a.homeAirport===r.from?'home_base_requires_position_check':null;
+   let location=a.currentAirport===r.from?'reported_current_airport':a.homeAirport===r.from?'home_base_requires_position_check':null;
+   if(!location&&Array.isArray(a.serviceAirports)&&a.serviceAirports.includes(r.from))location='listed_service_airport';
+   if(!location&&Number.isFinite(a.maxDistanceKm)&&a.maxDistanceKm>0){const repositionKm=airportKm(a.currentAirport,r.from);if(repositionKm!==null&&repositionKm<=a.maxDistanceKm)location='within_declared_range_requires_position_check';}
    if(!location)continue;
    const options=a.windows.filter(w=>Number.isInteger(w)&&w>=0&&w<4).map(w=>({slot:w,interested:r.windows[w]+r.flexible,requests:r.windowRequests[w]+r.flexRequests})).filter(x=>x.interested>0&&x.requests>=privacyMinimum).sort((x,y)=>y.interested-x.interested);
    if(!options.length)continue;

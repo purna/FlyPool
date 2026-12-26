@@ -75,6 +75,23 @@ export function validateAircraftInterest(input,today='0000-00-00') {
  if(!Array.isArray(windows)||!windows.length||windows.some(s=>!Number.isInteger(s)||s<0||s>=slots.length))throw Error('Select available time windows.');
  if(input.locationConfirmed!==true)throw Error('Confirm the aircraft current airport is accurate.');
  if(input.contactConsent!==true)throw Error('Consent to contact about this aircraft is required.');
+ // Optional operating area beyond the current airport: extra airports the owner lists,
+ // and/or a maximum repositioning distance (km) from the current airport.
+ let serviceAirports=[];
+ if(input.serviceAirports===undefined||input.serviceAirports===null||input.serviceAirports==='')serviceAirports=[];
+ else if(!Array.isArray(input.serviceAirports))throw Error('Choose valid operating airports.');
+ else{
+  serviceAirports=[...new Set(input.serviceAirports)];
+  if(serviceAirports.length>12)throw Error('List up to twelve airports you can operate from.');
+  for(const id of serviceAirports)if(!airports.some(a=>a.id===id))throw Error('Choose valid operating airports.');
+  serviceAirports.sort();
+ }
+ let maxDistanceKm=null;
+ if(input.maxDistanceKm!==undefined&&input.maxDistanceKm!==null&&input.maxDistanceKm!==''){
+  maxDistanceKm=Number(input.maxDistanceKm);
+  if(!Number.isFinite(maxDistanceKm)||maxDistanceKm<10||maxDistanceKm>500)throw Error('Enter an operating distance between 10 and 500 km, or leave it blank.');
+  maxDistanceKm=Math.round(maxDistanceKm);
+ }
  // Optional maximum range the owner is willing to fly, in km. Derived from aircraft size/performance; 0/blank = any distance.
  let maxRangeKm=null;
  if(input.maxRangeKm!==undefined&&input.maxRangeKm!==null&&input.maxRangeKm!==''){
@@ -83,5 +100,5 @@ export function validateAircraftInterest(input,today='0000-00-00') {
   maxRangeKm=Math.round(maxRangeKm);
  }
  const preferredDestination=input.preferredDestination||null;if(preferredDestination&&!airports.some(a=>a.id===preferredDestination))throw Error('Choose a valid preferred destination.');
- return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,maxRangeKm,status:'pending_verification'};
+ return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,serviceAirports,maxDistanceKm,maxRangeKm,status:'pending_verification'};
 }
