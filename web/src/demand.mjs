@@ -24,7 +24,7 @@ const timestamp=v=>v?.toMillis?.()??Date.parse(v||'')??0;
 export function aggregateDemand(interests,now='0000-00-00'){
  const unique=new Map();
  for(const i of interests){
-  if(i.status!=='interest'||!i.contactConsent||!i.contactEmail||!Number.isInteger(i.passengers)||i.passengers<1||i.passengers>4)continue;
+  if(i.status!=='interest'||!i.contactConsent||!i.contactEmail||!Number.isInteger(i.passengers)||i.passengers<1||i.passengers>12)continue;
   // Legs are stored as arrays (multi-airport selection); older records may hold a single leg.
   const legList=v=>Array.isArray(v)?v:v?[v]:[];
   const legs=[...legList(i.outbound),...legList(i.inbound)];

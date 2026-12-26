@@ -19,7 +19,7 @@ export function validateRequest(input,today) {
 // Multi-airport selection: outbound/inbound may be a single leg or an array of legs
 // (one per selected origin/destination pair). Stored normalised as arrays.
 export function validateInterest(input,today) {
- if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>4) throw Error('Choose 1–4 passengers.');
+ if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>12) throw Error('Choose 1–12 passengers.');
  const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
  const legs=(v,max)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>max)throw Error('Choose between one and twelve routes.');return {single,legs:list.map(leg)};};
  const out=legs(input.outbound,12),inb=input.inbound?legs(input.inbound,out.legs.length):null;
@@ -45,7 +45,7 @@ export function validateContact(input) {
  const message=typeof input.message==='string'?input.message.trim():'';
  if(message.length<10||message.length>2000)throw Error('Your message needs between 10 and 2000 characters.');
  if(input.consent!==true)throw Error('Consent to be contacted about your message is required.');
- return {name,email,subject,message,consent:true};
+ return {name,email,subject:input.subject,message,consent:true};
 }
 export function isVerifiedOffer(f,now=Date.now()) {
  return !!f&&f.verified===true&&typeof f.operatorId==='string'&&!!f.operatorId&&typeof f.operatorName==='string'&&!!f.operatorName&&typeof f.aocNumber==='string'&&!!f.aocNumber&&typeof f.aircraftRegistration==='string'&&!!f.aircraftRegistration&&typeof f.aircraftType==='string'&&!!f.aircraftType&&Number.isInteger(f.capacity)&&f.capacity>0&&f.capacity<=12&&Number.isInteger(f.reserved)&&f.reserved>=0&&f.reserved<=f.capacity&&Number.isInteger(f.farePence)&&f.farePence>0&&Number.isFinite(f.quoteExpiresAtMs)&&f.quoteExpiresAtMs>now;

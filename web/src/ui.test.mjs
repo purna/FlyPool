@@ -41,5 +41,10 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  nav('airports');$('[data-use-airport="to"]').click();assert.deepEqual(selection().to,['EGKB']);assert.deepEqual(selection().from,['NQY']);assert.match($('#toChips').textContent,/Biggin Hill/);
  selection().from=['EGKB'];selection().to=['EGKB'];syncPickers();assert.equal($('#map').innerHTML.includes('NaN'),false);assert.equal($('#map .uk-route-line'),null);assert.match($('#map').textContent,/coordinates unavailable/);
  submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('different airports'));
+ $('a.footer-link[data-tab="privacy"]').click();await wait(()=>!$('#privacy').hidden);assert.match($('#privacy').textContent,/ICO/);
+ $('a.footer-link[data-tab="terms"]').click();await wait(()=>!$('#terms').hidden);assert.match($('#terms').textContent,/Expression of interest only/);
+ $('a.footer-link[data-tab="contact"]').click();await wait(()=>!$('#contact').hidden);
+ $('#contactName').value='Test Person';$('#contactEmail').value='test@example.invalid';$('#contactSubject').value='general';$('#contactMessage').value='Hello, this is a contact form test message.';$('#contactConsent').checked=true;
+ submit('#contactForm');await wait(()=>$('#contactSuccess').hidden===false);assert.equal(JSON.parse(localStorage.getItem('skypool-messages-v1')).length,1);
  dom.window.close();
 });

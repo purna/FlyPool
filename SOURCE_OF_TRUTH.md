@@ -112,8 +112,9 @@ Firestore collections in the existing prototype:
 | flights/{route_date_window} | Future verified offers only; authenticated read, server/admin writes. Empty by design. |
 | bookings/{uid_requestId} | Future reservations, selected legs, fare and payment metadata; owner-private. |
 | identities/{uid} | Future verification status and provider references; server-only. |
+| messages/{auto-id} | Public contact form submissions (name, email, subject, message, consent, optional uid); written only via registerContact callable, no client read/write. |
 
-Phase 1 allowlist: registerInterest, registerAircraftInterest, ownerMatches, demandDashboard, withdrawInterest, withdrawAircraftInterest. Keep LAUNCH_MODE=interest. Deploy only allowlisted callables and relevant rules to staging. See the existing LAUNCH.md for exact commands. Public hosting and live booking require explicit approval.
+Phase 1 allowlist: registerInterest, registerAircraftInterest, ownerMatches, demandDashboard, withdrawInterest, withdrawAircraftInterest, registerContact. Keep LAUNCH_MODE=interest. Deploy only allowlisted callables and relevant rules to staging. See the existing LAUNCH.md for exact commands. Public hosting and live booking require explicit approval.
 
 Future private admin research collections (proposed): outreachOperators, outreachNetworks, outreachAirports, outreachEmailContacts, travelDemandSources, routeDemandObservations. They are not deployed; keep all organisational contact data, consent/suppression and outreach history separate from public route aggregates. Use controlled merge imports that preserve status fields; never overwrite an opt-out with seed defaults.
 
