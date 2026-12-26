@@ -79,7 +79,6 @@ img,svg{max-width:100%}
  .picker-canvas{height:220px}
  .field-row{grid-template-columns:1fr}
 }
-<<<<<<< HEAD
 
 /* ---------- Aircraft operating area ---------- */
 .operating-area{border:1px solid #dbe7e0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f7faf8}
@@ -87,7 +86,7 @@ img,svg{max-width:100%}
 .area-title small{font-weight:600;color:#6f8c86}
 .operating-area .picker-canvas{height:200px}
 .operating-area label{margin:0}
-=======
+
 /* Airport discovery */
 .airport-page-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:15px}.airport-directory-total{font-size:13px;white-space:nowrap;color:#08785c;font-weight:750;background:#e2f3e9;padding:8px 12px;border-radius:20px}
 .airport-filters{display:grid;grid-template-columns:minmax(180px,2fr) minmax(120px,1fr) minmax(145px,1fr) auto;align-items:end;gap:13px;padding:16px 20px;margin-bottom:18px}.airport-filters label{margin:0}.airport-filters .plain{padding:12px 4px;white-space:nowrap}
@@ -99,4 +98,4 @@ img,svg{max-width:100%}
 @media(max-width:1000px){.top{gap:10px;padding-left:20px;padding-right:20px}.top nav{gap:3px}.top .nav{font-size:12px;padding:10px 7px}.brand{font-size:23px}}
 @media(max-width:760px){.top nav{grid-template-columns:repeat(3,minmax(0,1fr));width:100%}.top .nav{font-size:12px;padding:9px 4px}.airport-page-heading{align-items:flex-start}.airport-page-heading h1{font-size:31px}.airport-directory-total{font-size:11px}.airport-filters{grid-template-columns:1fr 1fr;padding:13px;gap:8px}.airport-filters label:first-child{grid-column:1/-1}.airport-filters .plain{grid-column:1/-1;padding:4px;text-align:right}.airport-explorer{grid-template-columns:1fr;gap:12px}.airport-map-panel{position:static;padding:12px}.airport-map-canvas svg{max-height:450px;aspect-ratio:385/380}.airport-directory-list{max-height:280px}.airport-sidebar{gap:12px}.airport-details,.airport-list-panel{padding:16px}.airport-detail-facts div{font-size:12px}.airport-disclaimer{margin-top:12px}}
 .airport-external-links{display:flex;flex-wrap:wrap;gap:10px}
->>>>>>> 1ecbc09e51ba23910e3719212cdf9abca151dc8a
+
