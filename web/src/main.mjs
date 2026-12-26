@@ -2,20 +2,27 @@ import {airports,slots} from './catalog.mjs';
 import {validateRequest,validateInterest,validateAircraftInterest} from './core.mjs';
 import {validatePassengerInterest} from './demand.mjs';
 import {makeStore} from './store.mjs';
-import {renderAirportMap} from './airport-map.mjs';
+import {renderAirportMap,createPickerMap,haversineKm} from './airport-map.mjs';
 const $=s=>document.querySelector(s), money=p=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(p/100), airport=id=>airports.find(a=>a.id===id), label=id=>airport(id)?.city||id;
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const dateOffset=n=>{let d=new Date(today()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const safe=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const names={filling:'Filling seats',awaiting_operator:'Awaiting operator',confirmed:'Operator approved',payment_due:'Payment due',sandbox_paid:'Sandbox paid',provisional:'Provisional',cancelled:'Cancelled'};
 let pendingInterest=null;let store, trip='return', matches=null, tab='search', requestId=null, busy=false, searchGeneration=0;
+export const getSelection=()=>selection;
+export const uiSync=()=>syncPickersRef?.();
+let syncPickersRef=null;
 const optionAirports=airports.map(a=>`<option value="${a.id}">${a.city} · ${a.icao}</option>`).join('');
 const optionSlots=slots.map((s,i)=>`<option value="${i}">${s}</option>`).join('')+'<option value="flex">Any window</option>';
 $('#app').innerHTML=`<header class="top"><a class="brand" href="#search" aria-label="FlyPool home"><img class="brandmark" src="./brand/logo-animated.svg" width="44" height="44" alt=""><span>Fly<span>Pool</span><small>FLY LOCAL. FLY DIRECT.</small></span></a><nav><button class="nav active" data-tab="search">Register travel interest</button><button class="nav" data-tab="bookings">My interests</button><button class="nav" data-tab="owner">Aircraft owners</button><button class="nav" data-tab="operator" id="adminNav" hidden>Demand dashboard</button><button class="nav" data-tab="account">Account</button></nav><div class="mode" id="mode">Connecting…</div></header>
 <main><section id="search"><div class="hero"><div><div class="eyebrow">REGISTER YOUR INTEREST · UK REGIONAL AIR TRAVEL</div><h1>Fly local. Fly direct.<br><em>Fly together.</em></h1><p>Tell us where you want to fly. We’ll explore matching journeys with aircraft-owner interest and licensed operators.</p><div class="hero-note"><span>✦</span> Up to 12 passengers <span>·</span> Flexible departure windows</div></div><div class="map" id="map"></div></div>
 <div class="search-grid"><section class="panel form-panel"><div class="section-heading"><div><h2>Register travel interest</h2><p>Tell us where and when you would travel.</p></div><span class="small-icon">↗</span></div>
 <form id="bookingForm"><div class="segments"><button type="button" class="selected" data-trip="return">Return</button><button type="button" data-trip="one">One way</button></div>
-<div class="route-fields"><label>Flying from<select id="from">${optionAirports}</select></label><button class="swap" type="button" id="swap" aria-label="Swap airports">⇄</button><label>Flying to<select id="to">${optionAirports}</select></label></div>
+<div class="route-fields">
+<div class="route-field"><label class="route-label" id="fromLabel">Flying from <span class="route-count" id="fromCount">1 selected</span></label><div id="fromPicker"></div><div class="chip-list" id="fromChips" aria-label="Selected origin airports"></div></div>
+<button class="swap" type="button" id="swap" aria-label="Swap airports">⇄</button>
+<div class="route-field"><label class="route-label" id="toLabel">Flying to <span class="route-count" id="toCount">1 selected</span></label><div id="toPicker"></div><div class="chip-list" id="toChips" aria-label="Selected destination airports"></div></div>
+</div>
 <div class="field-row"><label>Departure date<input type="date" id="outDate" required min="${today()}" value="${dateOffset(1)}"></label><label>Departure window<select id="outSlot">${optionSlots}</select></label></div>
 <div class="field-row" id="returnRow"><label>Return date<input type="date" id="inDate" required min="${dateOffset(1)}" value="${dateOffset(3)}"></label><label>Return window<select id="inSlot">${optionSlots}</select></label></div>
 <label>Passengers<select id="people">${[1,2,3,4].map(n=>`<option value="${n}">${n} passenger${n>1?'s':''}</option>`).join('')}</select></label>
@@ -31,7 +38,7 @@ $('#app').innerHTML=`<header class="top"><a class="brand" href="#search" aria-la
 <h3>Aircraft location</h3><div class="field-row"><label>Home airport<select id="homeAirport">${optionAirports}</select></label><label>Current airport<select id="currentAirport">${optionAirports}</select></label></div>
 <label class="check"><input type="checkbox" id="locationConfirmed" required> I confirm this is the aircraft's current airport.</label>
 <p class="info">Location is self-reported at submission time. This is not aircraft tracking. Resubmit your registration to update location and availability.</p>
-<h3>Availability</h3><label>Preferred destination (optional)<select id="preferredDestination"><option value="">Any destination</option>${optionAirports}</select></label><div class="field-row"><label>From date<input id="startDate" type="date" min="${today()}" value="${dateOffset(1)}" required></label><label>Until date<input id="endDate" type="date" min="${today()}" value="${dateOffset(31)}" required></label></div>
+<h3>Availability</h3><label>Preferred destination (optional)<select id="preferredDestination"><option value="">Any destination</option>${optionAirports}</select></label><div class="field-row"><label>Maximum range (km, optional)<input id="maxRangeKm" type="number" inputmode="numeric" min="50" max="2000" step="10" placeholder="Any distance"><small class="field-note">How far this aircraft can comfortably fly on one leg. Roughly: small piston 300, twin/turboprop 700, light jet 1200.</small></label><div></div></div><div class="field-row"><label>From date<input id="startDate" type="date" min="${today()}" value="${dateOffset(1)}" required></label><label>Until date<input id="endDate" type="date" min="${today()}" value="${dateOffset(31)}" required></label></div>
 <label>Days available</label><div class="check-grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label class="check"><input name="weekday" type="checkbox" value="${i}" checked>${d}</label>`).join('')}</div>
 <label>Time windows</label><div class="check-grid">${slots.map((s,i)=>`<label class="check"><input name="window" type="checkbox" value="${i}" checked>${s}</label>`).join('')}</div>
 <label class="check"><input id="ownerContactConsent" type="checkbox" required> FlyPool may contact me about potential routes and aircraft verification.</label><button class="primary wide" id="submitAircraft">Register aircraft interest →</button><p id="ownerError" role="alert" class="error"></p><p id="ownerSuccess" role="status" class="info" hidden></p>
@@ -39,21 +46,57 @@ $('#app').innerHTML=`<header class="top"><a class="brand" href="#search" aria-la
 <section id="account" hidden><div class="page-heading"><h1>Your account</h1><p>Optional account for accessing your interests across devices. No passport or driving licence is requested during this phase.</p></div><div class="panel account-panel" id="accountPanel"></div></section>
 <section id="operator" hidden><div class="page-heading"><h1>Route demand dashboard</h1><p>Compare passenger requests against self-reported aircraft availability. Leads only, never bookings or confirmed fleet.</p></div><div id="operatorList" class="booking-list"></div></section>
 <footer><strong>FlyPool</strong><span>Expression of interest only · No bookings or payments · CAA directory snapshot: 25 Dec 2026.</span><button id="reset" hidden>Clear local data</button></footer></main>`;
-$('#from').value='ESH';$('#to').value='NQY';$('#inSlot').value='1';
+const defaultFrom=['ESH'],defaultTo=['NQY'];
+let selection={from:[...defaultFrom],to:[...defaultTo]};$('#inSlot').value='1';
 function map(){
- const a=airport($('#from').value),b=airport($('#to').value);
+ const a=airport(selection.from[0]),b=airport(selection.to[0]);
  $('#map').innerHTML=renderAirportMap(airports,a,b);
 }
 map();
-function invalidate(){requestId=null;$('#formError').textContent='';map();}
+let fromPicker=null,toPicker=null;
+function chips(id,list){
+ const el=$(id);
+ el.innerHTML=list.map(a=>`<span class="chip"><span>${safe(a.city)} · ${safe(a.id)}</span><button type="button" class="chip-x" data-id="${safe(a.id)}" aria-label="Remove ${safe(a.city)}">×</button></span>`).join('')||'<span class="chip-empty">None selected</span>';
+ el.querySelectorAll('.chip-x').forEach(b=>b.onclick=()=>{
+  const key=id==='#fromChips'?'from':'to';
+  if(selection[key].length<=1)return;
+  selection[key]=selection[key].filter(x=>x!==b.dataset.id);syncPickers();
+ });
+}
+function syncPickers(){
+ $('#fromCount').textContent=selection.from.length+' selected';
+ $('#toCount').textContent=selection.to.length+' selected';
+ chips('#fromChips',selection.from.map(airport));
+ chips('#toChips',selection.to.map(airport));
+ fromPicker?.refresh();toPicker?.refresh();
+ map();
+}
+function mountPickers(){
+ fromPicker=createPickerMap($('#fromPicker'),{airports,selected:()=>selection.from,maxSelect:6,onSelect:p=>{
+  const list=selection.from;
+  if(list.includes(p.id))selection.from=list.filter(x=>x!==p.id);
+  else{if(list.length>=6)return;selection.from=[...list,p.id];}
+  syncPickers();
+ }});
+ toPicker=createPickerMap($('#toPicker'),{airports,selected:()=>selection.to,maxSelect:6,onSelect:p=>{
+  const list=selection.to;
+  if(list.includes(p.id))selection.to=list.filter(x=>x!==p.id);
+  else{if(list.length>=6)return;selection.to=[...list,p.id];}
+  syncPickers();
+ }});
+}
+mountPickers();syncPickersRef=syncPickers;syncPickers();
+function invalidate(){requestId=null;$('#formError').textContent='';}
 document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{trip=b.dataset.trip;document.querySelectorAll('[data-trip]').forEach(x=>x.classList.toggle('selected',x===b));$('#returnRow').hidden=trip==='one';$('#inDate').required=trip==='return';invalidate()});
-$('#bookingForm').addEventListener('change',()=>{$('#inDate').min=$('#outDate').value;if($('#inDate').value<$('#outDate').value)$('#inDate').value=$('#outDate').value;invalidate()});
-$('#swap').onclick=()=>{const f=$('#from').value;$('#from').value=$('#to').value;$('#to').value=f;invalidate()};
+$('#bookingForm').addEventListener('change',e=>{if(e.target?.id==='from'||e.target?.id==='to')return;$('#inDate').min=$('#outDate').value;if($('#inDate').value<$('#outDate').value)$('#inDate').value=$('#outDate').value;invalidate()});
+$('#swap').onclick=()=>{const f=selection.from;selection.from=selection.to;selection.to=f;syncPickers()};
 $('#bookingForm').onsubmit=async e=>{
  e.preventDefault();if(!store||busy)return;busy=true;$('#formError').textContent='';$('#find').disabled=true;
- try{const from=$('#from').value,to=$('#to').value,passengers=Number($('#people').value);
- const leg=(a,b,date,slot)=>({from:a,to:b,date,slot:slot==='flex'?null:Number(slot)});
- const outbound=leg(from,to,$('#outDate').value,$('#outSlot').value),inbound=trip==='return'?leg(to,from,$('#inDate').value,$('#inSlot').value):null;
+ try{const fromIds=selection.from,toIds=selection.to,passengers=Number($('#people').value);
+ const legs=(fromList,toId,date,slot)=>fromList.map(f=>({from:f,to:toId,date,slot:slot==='flex'?null:Number(slot)}));
+ const outbound=toIds.flatMap(to=>legs(fromIds,to,$('#outDate').value,$('#outSlot').value));
+ // Each return leg must mirror its outbound pair exactly.
+ const inbound=trip==='return'?outbound.map(o=>({from:o.to,to:o.from,date:$('#inDate').value,slot:$('#inSlot').value==='flex'?null:Number($('#inSlot').value)})):null;
  const data=validatePassengerInterest({outbound,inbound,passengers,contactEmail:$('#contactEmail').value,contactConsent:$('#contactConsent').checked},today());
  requestId??=crypto.randomUUID();
  await store.registerInterest({...data,requestId});requestId=null;await switchTab('bookings');
@@ -61,14 +104,15 @@ $('#bookingForm').onsubmit=async e=>{
 };
 function interestCard(i){const out=i.outbound,back=i.inbound;return `<article class="panel booking"><div class="section-heading"><h2>${safe(label(out.from))} → ${safe(label(out.to))}</h2><span class="pill filling">Interest only</span></div><p>${safe(out.date)} · ${out.slot===null?'Any window':slots[out.slot]} · ${i.passengers} passenger(s)</p>${back?`<p>Return: ${safe(back.date)} · ${back.slot===null?'Any window':slots[back.slot]}</p>`:''}<p class="info">No seats held or payment taken. ${store.mode==='Local preview'?'Saved locally only.':'We may contact you about this route.'}</p><button class="plain withdraw-interest" data-id="${safe(i.id)}">Withdraw interest</button></article>`}
 function locationTime(value){try{const d=value?.toDate?value.toDate():new Date(value);return isNaN(d.getTime())?'Not reported':d.toLocaleString('en-GB',{timeZone:'Europe/London'});}catch{return 'Not reported'}}
-async function loadOwners(){const list=$('#ownerList');list.textContent='Loading…';try{const records=await store.aircraftInterests();list.innerHTML=records.length?records.map(r=>`<div class="flight-card"><div class="flight-header"><div><h3>${safe(r.registration)}</h3><p>${safe(r.aircraftType)} · ${r.seats} passenger seats</p></div><span class="pill filling">Pending verification</span></div><p>Current airport: <strong>${safe(label(r.currentAirport))}</strong> (self-reported)</p><p>Reported: ${safe(locationTime(r.locationReportedAt))} UK time</p><p>Base: ${safe(label(r.homeAirport))}</p><p>${safe(r.startDate)} – ${safe(r.endDate)}</p><p>${r.weekdays.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')} · ${r.windows.map(w=>slots[w]).join(', ')}</p><button class="plain edit-aircraft" data-id="${safe(r.id)}">Update registration</button> <button class="plain withdraw-aircraft" data-id="${safe(r.id)}">Withdraw</button></div>`).join(''):'<div class="empty">No aircraft registered.</div>';
- list.querySelectorAll('.edit-aircraft').forEach(b=>b.onclick=()=>{const r=records.find(x=>x.id===b.dataset.id);for(const k of ['registration','aircraftType','seats','ownerName','email','operatorName','aocNumber','homeAirport','currentAirport','startDate','endDate','preferredDestination'])$('#'+k).value=r[k]??'';document.querySelectorAll('[name=weekday]').forEach(c=>c.checked=r.weekdays.includes(Number(c.value)));document.querySelectorAll('[name=window]').forEach(c=>c.checked=r.windows.includes(Number(c.value)));$('#locationConfirmed').checked=false;$('#ownerContactConsent').checked=false;$('#registration').focus()});
+async function loadOwners(){const list=$('#ownerList');list.textContent='Loading…';try{const records=await store.aircraftInterests();list.innerHTML=records.length?records.map(r=>`<div class="flight-card"><div class="flight-header"><div><h3>${safe(r.registration)}</h3><p>${safe(r.aircraftType)} · ${r.seats} passenger seats</p></div><span class="pill filling">Pending verification</span></div><p>Current airport: <strong>${safe(label(r.currentAirport))}</strong> (self-reported)</p><p>Reported: ${safe(locationTime(r.locationReportedAt))} UK time</p><p>Base: ${safe(label(r.homeAirport))}</p>${Number.isFinite(r.maxRangeKm)?`<p>Maximum range: <strong>${r.maxRangeKm} km</strong></p>`:''}<p>${safe(r.startDate)} – ${safe(r.endDate)}</p><p>${r.weekdays.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')} · ${r.windows.map(w=>slots[w]).join(', ')}</p><button class="plain edit-aircraft" data-id="${safe(r.id)}">Update registration</button> <button class="plain withdraw-aircraft" data-id="${safe(r.id)}">Withdraw</button></div>`).join(''):'<div class="empty">No aircraft registered.</div>';
+ list.querySelectorAll('.edit-aircraft').forEach(b=>b.onclick=()=>{const r=records.find(x=>x.id===b.dataset.id);for(const k of ['registration','aircraftType','seats','ownerName','email','operatorName','aocNumber','homeAirport','currentAirport','startDate','endDate','preferredDestination'])$('#'+k).value=r[k]??'';$('#maxRangeKm').value=r.maxRangeKm??'';document.querySelectorAll('[name=weekday]').forEach(c=>c.checked=r.weekdays.includes(Number(c.value)));document.querySelectorAll('[name=window]').forEach(c=>c.checked=r.windows.includes(Number(c.value)));$('#locationConfirmed').checked=false;$('#ownerContactConsent').checked=false;$('#registration').focus()});
  list.querySelectorAll('.withdraw-aircraft').forEach(b=>b.onclick=async()=>{try{await store.withdrawAircraft(b.dataset.id);await loadOwners()}catch(e){list.textContent=e.message}});
  const matches=await store.ownerMatches();$('#ownerMatches').innerHTML=matches.matches.length?matches.matches.map(matchCard).join(''):'<p class="info">No compatible demand currently meets the privacy threshold.</p>';
  }catch(e){list.textContent=e.message}}
 $('#homeAirport').value='ESH';$('#currentAirport').value='ESH';$('#currentAirport').onchange=()=>{$('#locationConfirmed').checked=false};
 $('#ownerForm').onsubmit=async e=>{e.preventDefault();if(!store)return;$('#ownerError').textContent='';$('#ownerSuccess').hidden=true;$('#submitAircraft').disabled=true;
  try{const input={};for(const k of ['registration','aircraftType','ownerName','email','operatorName','aocNumber','homeAirport','currentAirport','startDate','endDate','preferredDestination'])input[k]=$('#'+k).value;
+ input.maxRangeKm=$('#maxRangeKm').value.trim()===''?null:Number($('#maxRangeKm').value);
  input.seats=Number($('#seats').value);input.weekdays=[...document.querySelectorAll('[name=weekday]:checked')].map(c=>Number(c.value));input.windows=[...document.querySelectorAll('[name=window]:checked')].map(c=>Number(c.value));input.locationConfirmed=$('#locationConfirmed').checked;input.contactConsent=$('#ownerContactConsent').checked;
  await store.registerAircraft(validateAircraftInterest(input,today()));$('#ownerSuccess').textContent=store.mode==='Local preview'?'Saved locally on this device. No submission has been sent.':'Registration received for review. No aircraft is listed publicly.';$('#ownerSuccess').hidden=false;await loadOwners();
  }catch(e){$('#ownerError').textContent=e.message}finally{$('#submitAircraft').disabled=false}};

@@ -107,8 +107,8 @@ Firestore collections in the existing prototype:
 
 | Collection | Intended data / access |
 |---|---|
-| interests/{uid_requestId} | Route/date/windows, travellers, self-reported email, permission, status, timestamps; owner-private. |
-| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, availability, permission, verification status; owner-private. |
+| interests/{uid_requestId} | Route/date/windows (single leg, or one leg per selected origin/destination pair when several airports are chosen), travellers, self-reported email, permission, status, timestamps; owner-private. |
+| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, optional maxRangeKm (50–2000 km, filters matched routes by great-circle leg distance), availability, permission, verification status; owner-private. |
 | flights/{route_date_window} | Future verified offers only; authenticated read, server/admin writes. Empty by design. |
 | bookings/{uid_requestId} | Future reservations, selected legs, fare and payment metadata; owner-private. |
 | identities/{uid} | Future verification status and provider references; server-only. |

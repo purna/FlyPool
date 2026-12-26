@@ -1,46 +1,233 @@
+// Interactive UK airport map: pan, zoom, GPS "near me", tap-to-select.
+// Coordinates are display-only (WGS84 approximations, Natural Earth 1:50m context).
+// The static hero map and the picker map share one rendering core.
 import {coastlines,coastlinePath,project,mapWidth,mapHeight} from './uk-coastline.mjs';
 
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const located=p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon);
-const label=(text,lon,lat,cls='uk-place-label')=>{
- const [x,y]=project(lon,lat);
- return `<text class="${cls}" x="${x}" y="${y}" text-anchor="middle">${escape(text)}</text>`;
-};
+export const located=p=>p&&Number.isFinite(p.lat)&&Number.isFinite(p.lon);
 const land=coastlines.map(s=>`<path class="uk-land${s.uk?'':' context'}" data-land="${escape(s.name)}" d="${coastlinePath(s.polygons)}"/>`).join('');
+const textAt=(text,lon,lat,cls)=>{const [x,y]=project(lon,lat);return `<text class="${cls}" x="${x}" y="${y}" text-anchor="middle">${text}</text>`;};
 const geography=[
- label('SCOTLAND',-4.3,56.9),
- label('ENGLAND',-1.7,52.7),
- label('WALES',-4.1,52.4),
- label('N. IRELAND',-7.0,54.78),
- label('IRELAND',-8.05,53.2),
- label('ATLANTIC',-12.45,56.0,'uk-sea-label'),
- label('NORTH SEA',3.2,55.3,'uk-sea-label'),
- label('ENGLISH CHANNEL',-1.65,49.72,'uk-sea-label')
+ textAt('SCOTLAND',-4.3,56.9,'uk-place-label'),
+ textAt('ENGLAND',-1.7,52.7,'uk-place-label'),
+ textAt('WALES',-4.1,52.4,'uk-place-label'),
+ textAt('N. IRELAND',-7.0,54.78,'uk-place-label'),
+ textAt('IRELAND',-8.05,53.2,'uk-place-label'),
+ textAt('ATLANTIC',-12.45,56.0,'uk-sea-label'),
+ textAt('NORTH SEA',3.2,55.3,'uk-sea-label'),
+ textAt('ENGLISH CHANNEL',-1.65,49.72,'uk-sea-label')
 ].join('');
 
+// Static hero map (kept for the landing hero, now interactive-safe by default).
 export function renderAirportMap(airports,from,to){
  if(!from||!to)return '';
  const routeLocated=located(from)&&located(to)&&from.id!==to.id;
  let route='';
  if(routeLocated){
-   const [x1,y1]=project(from.lon,from.lat),[x2,y2]=project(to.lon,to.lat);
-   const distance=Math.hypot(x2-x1,y2-y1);
-   const lift=Math.min(32,Math.max(7,distance*.20));
-   const cy=Math.max(9,(y1+y2)/2-lift);
-   const d=`M${x1},${y1} Q${(x1+x2)/2},${cy} ${x2},${y2}`;
-   route=`<path class="uk-route-glow" d="${d}"/><path class="uk-route-line" d="${d}"/>`;
+  const [x1,y1]=project(from.lon,from.lat),[x2,y2]=project(to.lon,to.lat);
+  const distance=Math.hypot(x2-x1,y2-y1);
+  const lift=Math.min(32,Math.max(7,distance*.20));
+  const cy=Math.max(9,(y1+y2)/2-lift);
+  const d=`M${x1},${y1} Q${(x1+x2)/2},${cy} ${x2},${y2}`;
+  route=`<path class="uk-route-glow" d="${d}"/><path class="uk-route-line" d="${d}"/>`;
  }
  const markers=airports.filter(located).map(p=>{
-   const [x,y]=project(p.lon,p.lat),active=p.id===from.id||p.id===to.id;
-   const other=p.id===from.id?to:from;
-   let side=x>mapWidth-35?-1:1;
-   if(active&&located(other)){
-     const [ox,oy]=project(other.lon,other.lat);
-     if(Math.hypot(x-ox,y-oy)<45)side=x<ox?-1:1;
-   }
-   const dot=`<circle class="uk-airport${active?' active':''}" cx="${x}" cy="${y}" r="${active?4.8:2.3}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
-   return active?`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="10"/>${dot}<text class="uk-airport-code" x="${x+side*9}" y="${y>15?y-8:y+12}" text-anchor="${side<0?'end':'start'}">${escape(p.id)}</text>`:dot;
+  const [x,y]=project(p.lon,p.lat),active=p.id===from.id||p.id===to.id;
+  const other=p.id===from.id?to:from;
+  let side=x>mapWidth-35?-1:1;
+  if(active&&located(other)){
+   const [ox,oy]=project(other.lon,other.lat);
+   if(Math.hypot(x-ox,y-oy)<45)side=x<ox?-1:1;
+  }
+  const dot=`<circle class="uk-airport${active?' active':''}" cx="${x}" cy="${y}" r="${active?4.8:2.3}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
+  return active?`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="10"/>${dot}<text class="uk-airport-code" x="${x+side*9}" y="${y>15?y-8:y+12}" text-anchor="${side<0?'end':'start'}">${escape(p.id)}</text>`:dot;
  }).join('');
- const status=routeLocated?'Selected route · illustrative':located(from)&&located(to)?'Choose different airports':'Selected airport coordinates unavailable';
+ const status=routeLocated?'Selected route · illustrative':'Selected airport coordinates unavailable';
  return `<div class="map-title"><span class="map-dot"></span> UK airport network <small>${status}</small></div><svg class="uk-network" viewBox="0 0 ${mapWidth} ${mapHeight}" role="img" aria-label="Geographic UK airport network: ${escape(from.city)} to ${escape(to.city)}. Illustrative, not for navigation."><defs><pattern id="uk-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><rect width="${mapWidth}" height="${mapHeight}" fill="url(#uk-grid)"/>${land}${geography}${route}${markers}<text x="10" y="331" fill="#88aaa6" font-size="8">Natural Earth · mapped airports only</text></svg><div class="map-route"><span>${escape(from.city)}</span><b>↗</b><span>${escape(to.city)}</span></div>`;
+}
+
+// ---------- Interactive picker map ----------
+
+// Pan/zoom state is per mounted map instance.
+export function createPickerMap(container,{airports,onSelect,selected=()=>[],maxSelect=0}){
+ const maxScale=8,minScale=1;
+ const state={scale:1,x:0,y:0,userPos:null,userAccuracy:null,nearbyOnly:false};
+ let selectedIds=new Set(selected());
+ const clampPan=()=>{
+  const vw=mapWidth*state.scale,vh=mapHeight*state.scale;
+  state.x=Math.min(0,Math.max(mapWidth-vw,state.x));
+  state.y=Math.min(0,Math.max(mapHeight-vh,state.y));
+ };
+ const nearby=()=>state.userPos
+  ?airports.filter(located).map(p=>({p,km:haversineKm(state.userPos,{lat:p.lat,lon:p.lon})}))
+   .sort((a,b)=>a.km-b.km).slice(0,8)
+  :[];
+
+ container.innerHTML=`<div class="picker-map" role="group" aria-label="Airport map picker">
+  <div class="picker-canvas" tabindex="0" aria-label="Map. Drag to pan, scroll or buttons to zoom, tap an airport dot to select.">
+   <svg class="picker-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="xMidYMid meet"><defs><pattern id="picker-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><g class="picker-world"><rect width="${mapWidth}" height="${mapHeight}" fill="url(#picker-grid)"/>${land}${geography}</g><g class="picker-airports"></g><g class="picker-user"></g></svg>
+  </div>
+  <div class="picker-controls">
+   <button type="button" class="picker-btn" data-act="zoom-in" aria-label="Zoom in">+</button>
+   <button type="button" class="picker-btn" data-act="zoom-out" aria-label="Zoom out">−</button>
+   <button type="button" class="picker-btn picker-btn-near" data-act="near-me" aria-label="Show airports near me">◎ Near me</button>
+  </div>
+  <div class="picker-hint" role="status" aria-live="polite"></div>
+ </div>`;
+
+ const svg=container.querySelector('.picker-svg');
+ const world=container.querySelector('.picker-world');
+ const gAirports=container.querySelector('.picker-airports');
+ const gUser=container.querySelector('.picker-user');
+ const hint=container.querySelector('.picker-hint');
+ const nearBtn=container.querySelector('[data-act="near-me"]');
+
+ const apply=()=>{
+  clampPan();
+  world.setAttribute('transform',`translate(${state.x},${state.y}) scale(${state.scale})`);
+  svg.classList.toggle('zoomed',state.scale>1.05);
+  renderAirports();renderUser();
+ };
+ const toMapCoords=(clientX,clientY)=>{
+  const r=svg.getBoundingClientRect();
+  // preserveAspectRatio="xMidYMid meet" letterboxes; account for it.
+  const s=Math.min(r.width/mapWidth,r.height/mapHeight);
+  const offX=(r.width-mapWidth*s)/2,offY=(r.height-mapHeight*s)/2;
+  return [((clientX-r.left-offX)/s-state.x)/state.scale,((clientY-r.top-offY)/s-state.y)/state.scale];
+ };
+ const focus=(lon,lat,scale)=>{
+  state.scale=scale||Math.max(state.scale,2.6);
+  const [x,y]=project(lon,lat);
+  state.x=mapWidth/2-x*state.scale;
+  state.y=mapHeight/2-y*state.scale;
+  clampPan();apply();
+ };
+
+ function renderAirports(){
+  const chosen=new Set(selectedIds);
+  const nearIds=new Set(nearby().map(n=>n.p.id));
+  gAirports.innerHTML=airports.filter(located).map(p=>{
+   const [x,y]=project(p.lon,p.lat);
+   const isSel=chosen.has(p.id),isNear=nearIds.has(p.id);
+   let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${isSel?5:isNear?4:2.6}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
+   if(isSel)dot=`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="10"/>`+dot;
+   if((isSel||isNear)&&state.scale>1.4)dot+=`<text class="uk-airport-code" x="${x+7}" y="${y-7}">${escape(p.id)}</text>`;
+   return dot;
+  }).join('');
+ }
+ function renderUser(){
+  gUser.innerHTML=state.userPos?(()=>{
+   const [x,y]=project(state.userPos.lon,state.userPos.lat);
+   return `<circle class="picker-user-loc" cx="${x}" cy="${y}" r="4"/><circle class="picker-user-accuracy" cx="${x}" cy="${y}" r="${Math.max(4,(state.userAccuracy||0)*0.008)}"/>`;
+  })():'';
+ }
+ function setHint(text){hint.textContent=text||'';}
+
+ nearBtn.onclick=()=>{
+  if(!('geolocation' in navigator)){setHint('Location not available in this browser.');return;}
+  setHint('Finding your location…');
+  navigator.geolocation.getCurrentPosition(pos=>{
+   state.userPos={lat:pos.coords.latitude,lon:pos.coords.longitude};
+   state.userAccuracy=pos.coords.accuracy;
+   focus(state.userPos.lon,state.userPos.lat,3.2);
+   const list=nearby();
+   setHint(list.length?`Nearest: ${list.slice(0,5).map(n=>`${n.p.city} (${Math.round(n.km)} km)`).join(' · ')}. Tap a dot to select.`:'No mapped airports within range.');
+   nearBtn.classList.add('on');
+  },err=>setHint(err.code===err.PERMISSION_DENIED?'Location permission denied. Pan and zoom to find airports instead.':'Could not get your location. Pan and zoom to find airports instead.'),{enableHighAccuracy:true,timeout:10000,maximumAge:60000});
+ };
+ container.querySelector('[data-act="zoom-in"]').onclick=()=>{const c=[mapWidth/2,mapHeight/2];zoomAt(c[0],c[1],1.5);};
+ container.querySelector('[data-act="zoom-out"]').onclick=()=>{const c=[mapWidth/2,mapHeight/2];zoomAt(c[0],c[1],1/1.5);};
+ function zoomAt(mx,my,factor){
+  const ns=Math.min(maxScale,Math.max(minScale,state.scale*factor));
+  const k=ns/state.scale;
+  state.x=mx-(mx-state.x)*k;
+  state.y=my-(my-state.y)*k;
+  state.scale=ns;clampPan();apply();
+ }
+
+ // Pointer events: pan by drag, tap (no movement) to select, pinch to zoom.
+ let dragging=null;
+ const pointers=new Map();
+ let pinch=null;
+ const canvas=container.querySelector('.picker-canvas');
+ canvas.addEventListener('pointerdown',e=>{
+  dragging={x:e.clientX,y:e.clientY,moved:false};
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===2){dragging=null;const [a,b]=[...pointers.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2};}
+  canvas.setPointerCapture(e.pointerId);
+ });
+ canvas.addEventListener('pointermove',e=>{
+  if(!dragging)return;
+  const dx=e.clientX-dragging.x,dy=e.clientY-dragging.y;
+  if(Math.abs(dx)+Math.abs(dy)>4)dragging.moved=true;
+  if(!dragging.moved)return;
+  const r=svg.getBoundingClientRect();
+  const s=Math.min(r.width/mapWidth,r.height/mapHeight);
+  state.x+=dx/s;state.y+=dy/s;
+  dragging.x=e.clientX;dragging.y=e.clientY;
+  clampPan();apply();
+ });
+ canvas.addEventListener('pointerup',e=>{
+  dropPointer(e);
+  const wasTap=dragging&&!dragging.moved;
+  dragging=null;
+  if(!wasTap)return;
+  const [mx,my]=toMapCoords(e.clientX,e.clientY);
+  // Nearest airport within a tap tolerance (12 map units).
+  let best=null,bestD=12;
+  for(const p of airports.filter(located)){
+   const [x,y]=project(p.lon,p.lat);
+   const d=Math.hypot(x-mx,y-my);
+   if(d<bestD){bestD=d;best=p;}
+  }
+  if(best&&onSelect)onSelect(best);
+  else if(bestD>=12)setHint('Tap directly on an airport dot.');
+ });
+
+ canvas.addEventListener('pointermove',e=>{
+  if(!pointers.has(e.pointerId))return;
+  pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===2&&pinch){
+   const [a,b]=[...pointers.values()];
+   const d=Math.hypot(a[0]-b[0],a[1]-b[1]);
+   const r=svg.getBoundingClientRect();
+   const s=Math.min(r.width/mapWidth,r.height/mapHeight);
+   const offX=(r.width-mapWidth*s)/2,offY=(r.height-mapHeight*s)/2;
+   const mx=((pinch.cx-r.left-offX)/s-state.x)/state.scale;
+   const my=((pinch.cy-r.top-offY)/s-state.y)/state.scale;
+   if(d>10)zoomAt(mx,my,d/pinch.d);
+   pinch.d=d;pinch.cx=(a[0]+b[0])/2;pinch.cy=(a[1]+b[1])/2;
+  }
+ });
+ const dropPointer=e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;};
+ canvas.addEventListener('pointerup',dropPointer);
+ canvas.addEventListener('pointercancel',dropPointer);
+
+ // Wheel zoom around the cursor.
+ canvas.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=svg.getBoundingClientRect();
+  const s=Math.min(r.width/mapWidth,r.height/mapHeight);
+  const offX=(r.width-mapWidth*s)/2,offY=(r.height-mapHeight*s)/2;
+  const mx=((e.clientX-r.left-offX)/s-state.x)/state.scale;
+  const my=((e.clientY-r.top-offY)/s-state.y)/state.scale;
+  zoomAt(mx,my,e.deltaY<0?1.18:1/1.18);
+ },{passive:false});
+
+ apply();
+ return {
+  focus,
+  setUser(lat,lon,accuracy){state.userPos={lat,lon};state.userAccuracy=accuracy;apply();},
+  refresh(){renderAirports();},
+  state,
+  haversineKm
+ };
+}
+
+// Great-circle distance in km between two {lat,lon} points.
+export function haversineKm(a,b){
+ const R=6371,toR=d=>d*Math.PI/180;
+ const dLat=toR(b.lat-a.lat),dLon=toR(b.lon-a.lon);
+ const h=Math.sin(dLat/2)**2+Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(h));
 }

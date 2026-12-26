@@ -16,12 +16,23 @@ export function validateRequest(input,today) {
  return {outbound,inbound,passengers:input.passengers};
 }
 // An interest request can specify any window (slot=null), unlike a reservation.
+// Multi-airport selection: outbound/inbound may be a single leg or an array of legs
+// (one per selected origin/destination pair). Stored normalised as arrays.
 export function validateInterest(input,today) {
  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>4) throw Error('Choose 1–4 passengers.');
- const leg=l=>{if(!l)throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
- const outbound=leg(input.outbound),inbound=input.inbound?leg(input.inbound):null;
- if(inbound&&(inbound.from!==outbound.to||inbound.to!==outbound.from||inbound.date<outbound.date||(inbound.date===outbound.date&&outbound.slot!==null&&inbound.slot!==null&&inbound.slot<=outbound.slot)))throw Error('Return must follow the outward journey.');
- return {outbound,inbound,passengers:input.passengers};
+ const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
+ const legs=(v,max)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>max)throw Error('Choose between one and twelve routes.');return {single,legs:list.map(leg)};};
+ const out=legs(input.outbound,12),inb=input.inbound?legs(input.inbound,out.legs.length):null;
+ const outbound=out.legs,inbound=inb?.legs||null;
+ if(inbound){
+  if(inbound.length!==outbound.length)throw Error('Return routes must mirror the outward routes.');
+  for(const [i,o] of outbound.entries()){
+   const back=inbound[i];
+   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&o.slot!==null&&back.slot!==null&&back.slot<=o.slot))throw Error('Return must follow the outward journey.');
+  }
+ }
+ // Preserve the caller's shape: single legs stay single, multi-airport selections become arrays.
+ return {outbound:out.single?outbound[0]:outbound,inbound:inb?(inb.single?inbound[0]:inbound):null,passengers:input.passengers};
 }
 export function isVerifiedOffer(f,now=Date.now()) {
  return !!f&&f.verified===true&&typeof f.operatorId==='string'&&!!f.operatorId&&typeof f.operatorName==='string'&&!!f.operatorName&&typeof f.aocNumber==='string'&&!!f.aocNumber&&typeof f.aircraftRegistration==='string'&&!!f.aircraftRegistration&&typeof f.aircraftType==='string'&&!!f.aircraftType&&Number.isInteger(f.capacity)&&f.capacity>0&&f.capacity<=12&&Number.isInteger(f.reserved)&&f.reserved>=0&&f.reserved<=f.capacity&&Number.isInteger(f.farePence)&&f.farePence>0&&Number.isFinite(f.quoteExpiresAtMs)&&f.quoteExpiresAtMs>now;
@@ -64,6 +75,13 @@ export function validateAircraftInterest(input,today='0000-00-00') {
  if(!Array.isArray(windows)||!windows.length||windows.some(s=>!Number.isInteger(s)||s<0||s>=slots.length))throw Error('Select available time windows.');
  if(input.locationConfirmed!==true)throw Error('Confirm the aircraft current airport is accurate.');
  if(input.contactConsent!==true)throw Error('Consent to contact about this aircraft is required.');
+ // Optional maximum range the owner is willing to fly, in km. Derived from aircraft size/performance; 0/blank = any distance.
+ let maxRangeKm=null;
+ if(input.maxRangeKm!==undefined&&input.maxRangeKm!==null&&input.maxRangeKm!==''){
+  maxRangeKm=Number(input.maxRangeKm);
+  if(!Number.isFinite(maxRangeKm)||maxRangeKm<50||maxRangeKm>2000)throw Error('Enter a maximum range between 50 and 2000 km, or leave it blank for any distance.');
+  maxRangeKm=Math.round(maxRangeKm);
+ }
  const preferredDestination=input.preferredDestination||null;if(preferredDestination&&!airports.some(a=>a.id===preferredDestination))throw Error('Choose a valid preferred destination.');
- return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,status:'pending_verification'};
+ return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,maxRangeKm,status:'pending_verification'};
 }

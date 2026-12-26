@@ -30,3 +30,52 @@
 @keyframes flypool-route{to{stroke-dashoffset:-22}}
 @media(prefers-reduced-motion:reduce){.uk-route-line{animation:none}}
 @media(max-width:760px){.map .uk-network{height:clamp(230px,64vw,310px)}.map-title small{font-size:9px}.map-title{gap:5px}}
+
+/* ---------- Interactive airport picker maps ---------- */
+.route-fields{grid-template-columns:1fr 34px 1fr}
+.route-field{display:flex;flex-direction:column;gap:8px;min-width:0}
+.route-label{margin-bottom:0;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
+.route-count{font-size:10px;font-weight:750;color:#0b795c;background:#e5f4ec;padding:4px 8px;border-radius:99px}
+.picker-map{position:relative;border:1px solid #dbe7e0;border-radius:12px;overflow:hidden;background:#173f46}
+.picker-canvas{position:relative;height:240px;touch-action:none;cursor:grab;outline-offset:-3px}
+.picker-canvas:active{cursor:grabbing}
+.picker-svg{display:block;width:100%;height:100%}
+.picker-world{will-change:transform}
+.picker-dot{fill:#8ab6b0;opacity:.85;cursor:pointer;transition:r .15s}
+.picker-dot:hover{fill:#c6f8d4;opacity:1}
+.picker-dot.near{fill:#ffd98a;opacity:1}
+.picker-dot.selected{fill:#c6f8d4;opacity:1;stroke:#173f46;stroke-width:1.2}
+.picker-user-loc{fill:#7fd4ff;stroke:#fff;stroke-width:1.5}
+.picker-user-accuracy{fill:#7fd4ff55;stroke:none}
+.picker-controls{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.picker-btn{border:1px solid #426b6a;background:#102e39e6;color:#d7e6e2;border-radius:9px;width:34px;height:34px;font-size:17px;font-weight:700;display:grid;place-items:center}
+.picker-btn-near{width:auto;padding:0 12px;font-size:12px;font-weight:700}
+.picker-btn-near.on{background:#08785c;border-color:#08785c;color:#fff}
+.picker-hint{position:absolute;left:0;right:0;bottom:0;padding:8px 12px;font-size:11px;color:#d7e6e2;background:#102e39cc;line-height:1.45}
+.picker-hint:empty{display:none}
+.chip-list{display:flex;flex-wrap:wrap;gap:6px;min-height:26px}
+.chip{display:inline-flex;align-items:center;gap:5px;background:#e5f4ec;color:#096e54;font-size:11px;font-weight:700;padding:4px 6px 4px 9px;border-radius:99px}
+.chip-x{border:0;background:#c2e6d4;color:#096e54;width:17px;height:17px;border-radius:50%;font-size:12px;line-height:1;display:grid;place-items:center;padding:0}
+.chip-empty{font-size:11px;color:#8aa39d;font-weight:600}
+
+/* ---------- Layout scaling fixes ---------- */
+nav{flex-wrap:wrap}
+.top{flex-wrap:wrap;height:auto;min-height:76px;padding-top:12px;padding-bottom:12px;row-gap:8px}
+main,section{min-width:0}
+.panel{min-width:0}
+img,svg{max-width:100%}
+@media(max-width:1080px){
+ .hero{grid-template-columns:1fr;gap:22px}
+ .hero p{max-width:none}
+ main{max-width:820px}
+}
+@media(max-width:900px){
+ .search-grid{grid-template-columns:1fr}
+ .route-fields{grid-template-columns:1fr 34px 1fr}
+}
+@media(max-width:600px){
+ .route-fields{grid-template-columns:1fr}
+ .swap{align-self:center;margin:-2px 0}
+ .picker-canvas{height:220px}
+ .field-row{grid-template-columns:1fr}
+}

@@ -1,5 +1,18 @@
 // Expressions of interest, not seats booked. Flexible demand appears once per route/day.
 import {validateInterest} from './core.mjs';
+import {airports} from './catalog.mjs';
+
+// Great-circle distance in km between two {lat,lon} points (display-only approximations).
+export function haversineKm(a,b){
+ const R=6371,toR=d=>d*Math.PI/180;
+ const dLat=toR(b.lat-a.lat),dLon=toR(b.lon-a.lon);
+ const h=Math.sin(dLat/2)**2+Math.cos(toR(a.lat))*Math.cos(toR(b.lat))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(h));
+}
+const airportKm=(idA,idB)=>{
+ const a=airports.find(x=>x.id===idA),b=airports.find(x=>x.id===idB);
+ return a&&b&&Number.isFinite(a.lat)&&Number.isFinite(b.lat)?haversineKm(a,b):null;
+};
 export function validatePassengerInterest(input,today) {
  const journey=validateInterest(input,today);
  const contactEmail=typeof input.contactEmail==='string'?input.contactEmail.trim().toLowerCase():'';
@@ -12,7 +25,10 @@ export function aggregateDemand(interests,now='0000-00-00'){
  const unique=new Map();
  for(const i of interests){
   if(i.status!=='interest'||!i.contactConsent||!i.contactEmail||!Number.isInteger(i.passengers)||i.passengers<1||i.passengers>4)continue;
-  for(const l of [i.outbound,i.inbound].filter(Boolean)){
+  // Legs are stored as arrays (multi-airport selection); older records may hold a single leg.
+  const legList=v=>Array.isArray(v)?v:v?[v]:[];
+  const legs=[...legList(i.outbound),...legList(i.inbound)];
+  for(const l of legs){
    if(l.date<now)continue;
    const key=[i.contactEmail.trim().toLowerCase(),l.from,l.to,l.date].join('|'),old=unique.get(key);
    const ms=timestamp(i.createdAt)||0;if(!old||ms>=old.ms)unique.set(key,{l,passengers:i.passengers,ms});
@@ -34,6 +50,8 @@ export function matchAircraft(routes,aircraft,{privacyMinimum=1}={}){
   if(a.status!=='pending_verification'||!a.contactConsent||!Array.isArray(a.windows)||!Array.isArray(a.weekdays))continue;
   for(const r of routes){
    if(r.requests<privacyMinimum||r.date<a.startDate||r.date>a.endDate||!a.weekdays.includes(new Date(r.date+'T12:00:00Z').getUTCDay())||(a.preferredDestination&&a.preferredDestination!==r.to))continue;
+   // Respect the owner's declared maximum range; unknown distances fail open so bad data never hides demand.
+   if(Number.isFinite(a.maxRangeKm)&&a.maxRangeKm>0){const legKm=airportKm(r.from,r.to);if(legKm!==null&&legKm>a.maxRangeKm)continue;}
    const location=a.currentAirport===r.from?'reported_current_airport':a.homeAirport===r.from?'home_base_requires_position_check':null;
    if(!location)continue;
    const options=a.windows.filter(w=>Number.isInteger(w)&&w>=0&&w<4).map(w=>({slot:w,interested:r.windows[w]+r.flexible,requests:r.windowRequests[w]+r.flexRequests})).filter(x=>x.interested>0&&x.requests>=privacyMinimum).sort((x,y)=>y.interested-x.interested);
