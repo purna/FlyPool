@@ -151,6 +151,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  let pinch=null;
  const canvas=container.querySelector('.picker-canvas');
  canvas.addEventListener('pointerdown',e=>{
+  e.preventDefault();
   dragging={x:e.clientX,y:e.clientY,moved:false};
   pointers.set(e.pointerId,[e.clientX,e.clientY]);
   if(pointers.size===2){dragging=null;const [a,b]=[...pointers.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1]),cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2};}

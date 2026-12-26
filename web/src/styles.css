@@ -28,6 +28,13 @@
 .uk-route-glow{stroke:#b5efc9;stroke-width:7;fill:none;opacity:.10;stroke-linecap:round}
 .uk-airport-code{fill:#edfff2;font-size:11px;font-weight:800;paint-order:stroke;stroke:#173f46;stroke-width:3px;stroke-linejoin:round}
 @keyframes flypool-route{to{stroke-dashoffset:-22}}
+@media(min-width:1500px){
+ main{max-width:1440px;padding:34px 30px}
+ .hero{padding:44px 60px;min-height:380px}
+ .search-grid{grid-template-columns:1.05fr .95fr;gap:28px}
+ .booking-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .picker-canvas{max-width:560px;max-height:420px}
+}
 @media(prefers-reduced-motion:reduce){.uk-route-line{animation:none}}
 @media(max-width:760px){.map .uk-network{height:clamp(230px,64vw,310px)}.map-title small{font-size:9px}.map-title{gap:5px}}
 
@@ -37,9 +44,9 @@
 .route-label{margin-bottom:0;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px}
 .route-count{font-size:10px;font-weight:750;color:#0b795c;background:#e5f4ec;padding:4px 8px;border-radius:99px}
 .picker-map{position:relative;border:1px solid #dbe7e0;border-radius:12px;overflow:hidden;background:#173f46}
-.picker-canvas{position:relative;height:240px;touch-action:none;cursor:grab;outline-offset:-3px}
+.picker-canvas{position:relative;aspect-ratio:385/340;width:100%;max-width:480px;max-height:330px;margin:0 auto;touch-action:none;cursor:grab;outline-offset:-3px;user-select:none}
 .picker-canvas:active{cursor:grabbing}
-.picker-svg{display:block;width:100%;height:100%}
+.picker-svg{display:block;width:100%;height:100%;user-select:none;-webkit-user-select:none}
 .picker-world{will-change:transform}
 .picker-dot{fill:#8ab6b0;opacity:.85;cursor:pointer;transition:r .15s}
 .picker-dot:hover{fill:#c6f8d4;opacity:1}
@@ -76,7 +83,7 @@ img,svg{max-width:100%}
 @media(max-width:600px){
  .route-fields{grid-template-columns:1fr}
  .swap{align-self:center;margin:-2px 0}
- .picker-canvas{height:220px}
+ .picker-canvas{max-width:100%}
  .field-row{grid-template-columns:1fr}
 }
 
@@ -84,7 +91,7 @@ img,svg{max-width:100%}
 .operating-area{border:1px solid #dbe7e0;border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;background:#f7faf8}
 .area-title{font-weight:700;color:var(--ink);margin:0}
 .area-title small{font-weight:600;color:#6f8c86}
-.operating-area .picker-canvas{height:200px}
+.operating-area .picker-canvas{max-width:430px}
 .operating-area label{margin:0}
 
 /* Airport discovery */
