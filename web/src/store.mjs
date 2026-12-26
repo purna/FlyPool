@@ -1,4 +1,4 @@
-import {flightId,validateInterest,validateAircraftInterest,bookingStatus,isVerifiedOffer} from './core.mjs';
+import {flightId,validateInterest,validateAircraftInterest,validateContact,bookingStatus,isVerifiedOffer} from './core.mjs';
 import {validatePassengerInterest,aggregateDemand,matchAircraft,rankCorridors} from './demand.mjs';
 const env=import.meta.env||{};
 const demoKey='skypool-interest-v2',ownerKey='skypool-aircraft-interest-v1';
@@ -26,7 +26,7 @@ export async function makeStore(){
  async ownerMatches(){return {matches:matchAircraft(aggregateDemand(read()),await this.aircraftInterests(),{privacyMinimum:3}),capped:false}},
  async demandDashboard(){return {routes:aggregateDemand(read()),corridors:rankCorridors(aggregateDemand(read())),matches:matchAircraft(aggregateDemand(read()),await this.aircraftInterests()),capped:false}},
   async approve(){throw Error('No verified aircraft available.')},
-  reset(){localStorage.removeItem(demoKey);localStorage.removeItem(ownerKey)}
+  async registerContact(input){const data=validateContact(input),key='skypool-messages-v1';const ms=JSON.parse(localStorage.getItem(key)||'[]');const m={...data,id:'msg_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7),createdAt:new Date().toISOString(),status:'received'};ms.unshift(m);localStorage.setItem(key,JSON.stringify(ms));return m},
  };
  const [{initializeApp},{getAuth,signInAnonymously,connectAuthEmulator,EmailAuthProvider,linkWithCredential,signInWithEmailAndPassword,sendEmailVerification,signOut,sendPasswordResetEmail,updateProfile,updatePassword,reauthenticateWithCredential,verifyBeforeEmailUpdate,multiFactor,getMultiFactorResolver,TotpMultiFactorGenerator},{getFirestore,doc,getDoc,getDocs,collection,query,where,connectFirestoreEmulator},{getFunctions,httpsCallable,connectFunctionsEmulator}]=await Promise.all([import('firebase/app'),import('firebase/auth'),import('firebase/firestore'),import('firebase/functions')]);
  const app=initializeApp({apiKey:env.VITE_FIREBASE_API_KEY,authDomain:env.VITE_FIREBASE_AUTH_DOMAIN,projectId:env.VITE_FIREBASE_PROJECT_ID,appId:env.VITE_FIREBASE_APP_ID});
@@ -66,5 +66,6 @@ export async function makeStore(){
  async demandDashboard(){return (await httpsCallable(fn,'demandDashboard')()).data},
  async interests(){const ss=await getDocs(query(collection(db,'interests'),where('uid','==',auth.currentUser.uid)));return ss.docs.map(d=>({...d.data(),id:d.id}))},
  async bookings(){const ss=await getDocs(query(collection(db,'bookings'),where('uid','==',auth.currentUser.uid)));return Promise.all(ss.docs.map(async d=>{const b=d.data(),flights=await Promise.all(b.flightIds.map(async id=>(await getDoc(doc(db,'flights',id))).data()));return {...b,id:d.id,flights,status:bookingStatus(flights,b.paymentStatus)}}))},
- async approve(id){await httpsCallable(fn,'approveFullFlight')({flightId:id})}};
+ async approve(id){await httpsCallable(fn,'approveFullFlight')({flightId:id})},
+ async registerContact(input){return (await httpsCallable(fn,'registerContact')(input)).data}};
 }

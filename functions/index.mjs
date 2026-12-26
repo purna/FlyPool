@@ -6,7 +6,7 @@ import {requireSandboxKey,validatePayableBooking,checkoutKey,verifyCheckout,chec
 import {defineSecret,defineString} from 'firebase-functions/params';
 import {requireVerifiedAccount,identityResult,retrieveSession,newSession} from './identity.mjs';
 import {validatePassengerInterest,aggregateDemand,matchAircraft,rankCorridors} from './demand.mjs';
-import {validateRequest,validateInterest,validateAircraftInterest,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
+import {validateRequest,validateInterest,validateAircraftInterest,validateContact,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
 initializeApp();
 const db=getFirestore(), region='europe-west2';
 const stripeKey=defineSecret('STRIPE_IDENTITY_SECRET');
@@ -209,4 +209,11 @@ export const withdrawAircraftInterest=onCall({region},async request=>{
  const ref=db.collection('aircraftInterests').doc(id),snap=await ref.get();
  if(!snap.exists||snap.data().uid!==uid)throw new HttpsError('permission-denied','Registration not found.');
  await ref.delete();return {status:'withdrawn'};
+});
+// Public contact form. Sign-in optional; messages are owner-private (admin-only reads).
+export const registerContact=onCall({region},async request=>{
+ let data;
+ try{data=validateContact(request.data);}catch(e){throw new HttpsError('invalid-argument',e.message);}
+ await db.collection('messages').doc().set({...data,uid:request.auth?.uid??null,createdAt:FieldValue.serverTimestamp(),status:'new'});
+ return {status:'received'};
 });

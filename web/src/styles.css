@@ -189,3 +189,17 @@ img,svg{max-width:100%}
 .picker-ring-label{fill:#a8def2;font-weight:700;text-anchor:middle;paint-order:stroke;stroke:#102e39;stroke-width:2px;stroke-linejoin:round}
 @keyframes picker-pulse{0%{opacity:.8;r:9px}70%{opacity:0}100%{opacity:0}}
 @media(prefers-reduced-motion:reduce){.picker-user-pulse{animation:none}}
+
+/* ---------- Aircraft location & range preview ---------- */
+.range-preview{border:1px solid #dbe7e0;border-radius:12px;background:#173f46;overflow:hidden;max-width:430px;margin:2px auto 0}
+.range-preview .range-svg{display:block;width:100%;height:auto}
+.range-svg{width:100%;height:auto}
+.card-map{border:1px solid #dbe7e0;border-radius:10px;background:#173f46;overflow:hidden;margin:4px 0 10px;max-width:300px}
+.card-map .range-svg{height:150px}
+.range-ring{fill:#08785c14;stroke-width:1.4}
+.range-ring.flight{stroke:#5fd6a4;stroke-dasharray:0}
+.range-ring.operating{stroke:#ffd98a;stroke-dasharray:4 3}
+.range-ring-label{fill:#cfe9df;font-size:9px;font-weight:700;paint-order:stroke;stroke:#102e39;stroke-width:2.5px;stroke-linejoin:round}
+.range-base{fill:#c6f8d4;stroke:#173f46;stroke-width:1}
+.range-base-halo{fill:#5fd6a4;opacity:.18}
+.range-base-glyph{font-size:8px;fill:#173f46}

@@ -46,6 +46,27 @@ export function renderAirportMap(airports,from,to){
  return `<div class="map-title"><span class="map-dot"></span> UK airport network <small>${status}</small></div><svg class="uk-network" viewBox="0 0 ${mapWidth} ${mapHeight}" role="img" aria-label="Geographic UK airport network: ${escape(from.city)} to ${escape(to.city)}. Illustrative, not for navigation."><defs><pattern id="uk-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><rect width="${mapWidth}" height="${mapHeight}" fill="url(#uk-grid)"/>${land}${geography}${route}${markers}<text x="10" y="331" fill="#88aaa6" font-size="8">Natural Earth · mapped airports only</text></svg><div class="map-route"><span>${escape(from.city)}</span><b>↗</b><span>${escape(to.city)}</span></div>`;
 }
 
+// Static range map: shows an aircraft's base, how far it can fly (maxRangeKm) and
+// its operating radius around that base (maxDistanceKm), plus listed service airports.
+export function renderRangeMap(base,{rangeKm=null,radiusKm=null,serviceAirports=[]}={}){
+ const kmToUnits=27.2/111;
+ const hasBase=located(base);
+ const [bx,by]=hasBase?project(base.lon,base.lat):[mapWidth/2,mapHeight/2];
+ const ring=(km,cls,label)=>{
+  const r=km*kmToUnits;
+  return `<circle class="${cls}" cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="${r.toFixed(1)}"/>${label?`<text class="range-ring-label" x="${bx.toFixed(1)}" y="${(by-r-5).toFixed(1)}" text-anchor="middle">${label}</text>`:''}`;
+ };
+ let layers='';
+ if(Number.isFinite(radiusKm)&&radiusKm>0)layers+=ring(radiusKm,'range-ring operating',`${radiusKm} km`);
+ if(Number.isFinite(rangeKm)&&rangeKm>0)layers+=ring(rangeKm,'range-ring flight',`${rangeKm} km`);
+ const service=serviceAirports.filter(a=>located(a)&&a.id!==base?.id).map(a=>{
+  const [x,y]=project(a.lon,a.lat);
+  return `<circle class="picker-dot near" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3"/>`;
+ }).join('');
+ const marker=hasBase?`<circle class="range-base-halo" cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="11"/><circle class="range-base" cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="5"/><text class="range-base-glyph" x="${bx.toFixed(1)}" y="${(by+4.5).toFixed(1)}" text-anchor="middle">✈</text><text class="uk-airport-code" x="${(bx+9).toFixed(1)}" y="${(by-9).toFixed(1)}">${escape(base.icao||base.id)}</text>`:'';
+ return `<svg class="range-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Aircraft base map${hasBase?`: ${escape(base.city||base.id)}${Number.isFinite(rangeKm)&&rangeKm>0?`, maximum range ${rangeKm} km`:''}${Number.isFinite(radiusKm)&&radiusKm>0?`, operating radius ${radiusKm} km`:''}. Illustrative, not for navigation.`:'. Illustrative, not for navigation.'}"><rect width="${mapWidth}" height="${mapHeight}" fill="url(#uk-grid)"/>${land}${layers}${service}${marker}</svg>`;
+}
+
 // ---------- Interactive picker map ----------
 
 // Pan/zoom state is per mounted map instance.

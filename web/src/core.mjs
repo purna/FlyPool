@@ -34,6 +34,19 @@ export function validateInterest(input,today) {
  // Preserve the caller's shape: single legs stay single, multi-airport selections become arrays.
  return {outbound:out.single?outbound[0]:outbound,inbound:inb?(inb.single?inbound[0]:inbound):null,passengers:input.passengers};
 }
+// Contact form: name/email/subject/message + consent. Used by the public contact page.
+export function validateContact(input) {
+ if(!input||typeof input!=='object')throw Error('Fill in the form.');
+ const name=typeof input.name==='string'?input.name.trim():'';
+ if(!name||name.length>80)throw Error('Enter your name.');
+ const email=typeof input.email==='string'?input.email.trim().toLowerCase():'';
+ if(email.length>160||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a valid email address.');
+ if(!['general','aircraft','operator','privacy'].includes(input.subject))throw Error('Choose a subject.');
+ const message=typeof input.message==='string'?input.message.trim():'';
+ if(message.length<10||message.length>2000)throw Error('Your message needs between 10 and 2000 characters.');
+ if(input.consent!==true)throw Error('Consent to be contacted about your message is required.');
+ return {name,email,subject,message,consent:true};
+}
 export function isVerifiedOffer(f,now=Date.now()) {
  return !!f&&f.verified===true&&typeof f.operatorId==='string'&&!!f.operatorId&&typeof f.operatorName==='string'&&!!f.operatorName&&typeof f.aocNumber==='string'&&!!f.aocNumber&&typeof f.aircraftRegistration==='string'&&!!f.aircraftRegistration&&typeof f.aircraftType==='string'&&!!f.aircraftType&&Number.isInteger(f.capacity)&&f.capacity>0&&f.capacity<=12&&Number.isInteger(f.reserved)&&f.reserved>=0&&f.reserved<=f.capacity&&Number.isInteger(f.farePence)&&f.farePence>0&&Number.isFinite(f.quoteExpiresAtMs)&&f.quoteExpiresAtMs>now;
 }
