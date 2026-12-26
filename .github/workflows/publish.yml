@@ -5,7 +5,7 @@ on:
     branches:
       - main
     paths:
-      - 'skypool/web/**'
+      - 'web/**'
       - '.github/workflows/publish.yml'
   workflow_dispatch:
 
@@ -25,7 +25,7 @@ jobs:
       pages: read
     defaults:
       run:
-        working-directory: skypool/web
+        working-directory: web
     steps:
       - name: Check out source
         uses: actions/checkout@v6
@@ -41,7 +41,7 @@ jobs:
         with:
           node-version: '24'
           cache: npm
-          cache-dependency-path: skypool/web/package-lock.json
+          cache-dependency-path: web/package-lock.json
 
       - name: Install dependencies
         run: npm ci

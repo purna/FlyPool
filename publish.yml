@@ -1,0 +1,98 @@
+name: Publish FlyPool website
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'web/**'
+      - '.github/workflows/publish.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flypool-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pages: read
+    defaults:
+      run:
+        working-directory: skypool/web
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test website
+        run: npm test
+
+      - name: Build website into root dist
+        env:
+          FLYPOOL_PUBLIC_URL: ${{ steps.pages.outputs.base_url }}
+          # Optional public Firebase client configuration. Leave unset for demo mode.
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_USE_EMULATORS: 'false'
+        run: npm run build -- --outDir "$GITHUB_WORKSPACE/dist" --emptyOutDir
+
+      - name: Verify publish directory
+        working-directory: .
+        run: |
+          test -s dist/index.html
+          test -d dist/assets
+          test -s dist/social/flypool-social.jpg
+          if find dist -type f \( -iname '*.sqlite' -o -iname '*.db' -o -iname '*.csv' -o -iname '*.zip' -o -name '.env*' \) | grep -q .; then
+            echo "::error::Unexpected private or archive file in dist"
+            exit 1
+          fi
+          du -sh dist
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages
+          path: dist
+          retention-days: 1
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: github-pages
