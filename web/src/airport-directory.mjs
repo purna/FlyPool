@@ -94,7 +94,8 @@ export function initAirportDirectory(root,airports,onUse){
   const infoLink=a.wiki&&/^https?:\/\//.test(a.wiki)?`<a class="airport-website" target="_blank" rel="noopener noreferrer" href="${esc(a.wiki)}">More airport information ↗</a>`:'';
   const list=[['ICAO',a.icao],['IATA',a.iata||'Not listed'],['Location',a.town||a.city],['Country',regions[a.region]||'United Kingdom'],['Airport type',sizeLabel(a)],['CAA directory',a.category==='certificate'?'Certificated aerodrome':'Permanent licence'],['Elevation',Number.isFinite(a.elevationFt)?`${a.elevationFt.toLocaleString('en-GB')} ft`:'Not listed'],['Scheduled airline service',a.scheduled?'Listed':'Not listed'],['Reference coordinates',located(a)?`${a.lat.toFixed(4)}°, ${a.lon.toFixed(4)}°`:'Not available']];
   if(a.referenceIcao!==a.icao)list.push(['Reference code',a.referenceIcao+' (confirm current code with airport)']);
-  el.innerHTML=`<div class="airport-detail-title"><span class="airport-detail-code">${esc(a.iata||a.icao)}</span><h2>${esc(a.catalogueName)}</h2><p>${esc(a.name)}</p></div><dl class="airport-detail-facts">${list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><div class="airport-external-links">${website}${infoLink}</div><h3 class="airport-directions-heading">How to get here</h3><div class="airport-directions"><a class="airport-direction google" href="${esc(directions.google)}" target="_blank" rel="noopener noreferrer">Google Maps <span>↗</span></a><a class="airport-direction waze" href="${esc(directions.waze)}" target="_blank" rel="noopener noreferrer">Waze <span>↗</span></a></div><p class="airport-entry-note">Check the correct public or passenger entrance in your navigation app. Airport reference coordinates are not road entrances.</p><button type="button" class="primary wide" data-use-airport="from">Fly from here <span>→</span></button><button type="button" class="airport-secondary" data-use-airport="to">Fly to here</button>`;
+  el.innerHTML=`<div class="airport-detail-title"><span class="airport-detail-code">${esc(a.iata||a.icao)}</span><h2>${esc(a.catalogueName)}</h2><p>${esc(a.name)}</p></div><div class="airport-detail-map" id="airportDetailMap" aria-label="Airport location map"></div><dl class="airport-detail-facts">${list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><div class="airport-external-links">${website}${infoLink}</div><h3 class="airport-directions-heading">How to get here</h3><div class="airport-directions"><a class="airport-direction google" href="${esc(directions.google)}" target="_blank" rel="noopener noreferrer">Google Maps <span>↗</span></a><a class="airport-direction waze" href="${esc(directions.waze)}" target="_blank" rel="noopener noreferrer">Waze <span>↗</span></a></div><p class="airport-entry-note">Check the correct public or passenger entrance in your navigation app. Airport reference coordinates are not road entrances.</p><button type="button" class="primary wide" data-use-airport="from">Fly from here <span>→</span></button><button type="button" class="airport-secondary" data-use-airport="to">Fly to here</button>`;
+  drawDetailMap(a);
  }
  function select(id,{focus=false,zoomTo=false}={}){
   if(!byId.has(id))return;
@@ -150,12 +151,31 @@ export function initAirportDirectory(root,airports,onUse){
  }
  // Real tile map (Leaflet + OpenStreetMap). Falls back to the stylised SVG map when
  // Leaflet cannot run (e.g. test DOM): hidden behind devicePixelRatio, which real browsers have.
- let leafletMap=null,markerById=new Map(),leafletActive=false;
+ let leafletMap=null,markerById=new Map(),leafletActive=false,Llib=null,detailLeaflet=null;
  const sizeClass=a=>a.size==='small_airport'?'small':a.size==='large_airport'?'large':'medium';
+ // Small location map in the details panel: Leaflet close-up when the main map is
+ // Leaflet-based, otherwise a key-free OpenStreetMap embed iframe.
+ function drawDetailMap(a){
+  const el=$('#airportDetailMap');if(!el)return;
+  if(!located(a)){el.hidden=true;return;}
+  el.hidden=false;
+  if(!leafletActive||!Llib){
+   const bbox=[a.lon-0.012,a.lat-0.007,a.lon+0.012,a.lat+0.007].map(n=>n.toFixed(5)).join(',');
+   const src=`https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${a.lat},${a.lon}`;
+   if(el.dataset.src!==src){el.dataset.src=src;el.innerHTML=`<iframe title="Map showing the location of ${esc(a.name)}" src="${esc(src)}" loading="lazy"></iframe><span class="airport-detail-map-credit">Map © OpenStreetMap contributors</span>`;}
+   return;
+  }
+  if(detailLeaflet)detailLeaflet.remove();
+  detailLeaflet=Llib.map(el,{zoomControl:true,attributionControl:false,scrollWheelZoom:false}).setView([a.lat,a.lon],14);
+  Llib.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18}).addTo(detailLeaflet);
+  Llib.circleMarker([a.lat,a.lon],{radius:8,color:'#0b795c',weight:2,fillColor:'#5fd6a4',fillOpacity:.95}).addTo(detailLeaflet).bindTooltip(a.catalogueName,{direction:'top'});
+  setTimeout(()=>detailLeaflet.invalidateSize(),60);
+ }
  async function tryInitLeaflet(){
   if(leafletActive||leafletMap||typeof window==='undefined'||!window.devicePixelRatio)return;
   try{
    const L=await import('leaflet');
+   Llib=L;
    await import('leaflet/dist/leaflet.css');
    const el=$('#airportLeaflet');
    el.hidden=false;
