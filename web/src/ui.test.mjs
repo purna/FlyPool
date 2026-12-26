@@ -33,7 +33,11 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  nav('account');await wait(()=>$('#accountPanel').textContent.includes('Local preview'));assert.equal($('#authForm'),null);
  nav('bookings');await wait(()=>document.querySelectorAll('.withdraw-interest').length===3);$('.withdraw-interest').click();await wait(()=>document.querySelectorAll('.withdraw-interest').length===2);
  nav('owner');await wait(()=>$('#ownerMatches').textContent.includes('No compatible demand'));
- nav('airports');assert.equal($('#airports').hidden,false);assert.equal(document.querySelectorAll('.airport-marker').length,110);
+ nav('airports');assert.equal($('#airports').hidden,false);assert.equal(document.querySelectorAll('.airport-marker').length,121);
+ assert.equal(document.querySelectorAll('.airport-marker.private').length,11);
+ $('#airportSize').value='private_airstrip';$('#airportSize').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,11);
+ $('[data-airport-id="PRIVATE-EGKL"].airport-list-item').click();assert.match($('#airportDetails').textContent,/Deanland/);assert.match($('#airportDetails').textContent,/permission before travelling/i);assert.equal($('#airportDetails [data-use-airport]'),null);
+ $('#airportClear').click();
  $('#airportSearch').value='Biggin Hill';$('#airportSearch').dispatchEvent(new dom.window.Event('input',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,1);
  $('.airport-list-item').click();assert.match($('#airportDetails').textContent,/Biggin Hill/);assert.ok($('.airport-direction.google').href.includes('google.com/maps/dir'));assert.ok($('.airport-direction.waze').href.includes('waze.com/ul'));
  $('[data-use-airport="from"]').click();assert.deepEqual(selection().from,['EGKB']);assert.equal($('#search').hidden,false);assert.match($('#fromChips').textContent,/Biggin Hill/);
