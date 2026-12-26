@@ -65,7 +65,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
 
  container.innerHTML=`<div class="picker-map" role="group" aria-label="Airport map picker">
   <div class="picker-canvas" tabindex="0" aria-label="Map. Drag to pan, scroll or buttons to zoom, tap an airport dot to select.">
-   <svg class="picker-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="xMidYMid meet"><defs><pattern id="picker-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><g class="picker-world"><rect width="${mapWidth}" height="${mapHeight}" fill="url(#picker-grid)"/>${land}${geography}</g><g class="picker-airports"></g><g class="picker-user"></g></svg>
+   <svg class="picker-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="xMidYMid meet"><defs><pattern id="picker-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><g class="picker-world"><rect width="${mapWidth}" height="${mapHeight}" fill="url(#picker-grid)"/>${land}${geography}<g class="picker-airports"></g><g class="picker-user"></g></g></svg>
   </div>
   <div class="picker-controls">
    <button type="button" class="picker-btn" data-act="zoom-in" aria-label="Zoom in">+</button>
@@ -106,20 +106,28 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  function renderAirports(){
   const chosen=new Set(selectedIds);
   const nearIds=new Set(nearby().map(n=>n.p.id));
+  const k=state.scale;
   gAirports.innerHTML=airports.filter(located).map(p=>{
    const [x,y]=project(p.lon,p.lat);
    const isSel=chosen.has(p.id),isNear=nearIds.has(p.id);
-   let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${isSel?5:isNear?4:2.6}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
-   if(isSel)dot=`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="10"/>`+dot;
-   if((isSel||isNear)&&state.scale>1.4)dot+=`<text class="uk-airport-code" x="${x+7}" y="${y-7}">${escape(p.id)}</text>`;
+   let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${(isSel?5:isNear?4:2.6)/k}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
+   if(isSel)dot=`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="${10/k}"/>`+dot;
+   if((isSel||isNear)&&k>1.4)dot+=`<text class="uk-airport-code" x="${x+7/k}" y="${y-7/k}" font-size="${11/k}">${escape(p.id)}</text>`;
    return dot;
   }).join('');
  }
  function renderUser(){
-  gUser.innerHTML=state.userPos?(()=>{
-   const [x,y]=project(state.userPos.lon,state.userPos.lat);
-   return `<circle class="picker-user-loc" cx="${x}" cy="${y}" r="4"/><circle class="picker-user-accuracy" cx="${x}" cy="${y}" r="${Math.max(4,(state.userAccuracy||0)*0.008)}"/>`;
-  })():'';
+  if(!state.userPos){gUser.innerHTML='';return;}
+  const [x,y]=project(state.userPos.lon,state.userPos.lat);
+  // 1° of latitude ≈ 111 km; the projection uses 27.2 map units per degree.
+  const kmToUnits=27.2/111;
+  const k=state.scale;
+  const rings=[10,25,50,100].map(km=>{
+   const r=km*kmToUnits;
+   return `<circle class="picker-ring" cx="${x}" cy="${y}" r="${r.toFixed(1)}" vector-effect="non-scaling-stroke"/><text class="picker-ring-label" x="${x}" y="${(y-r-3/k).toFixed(1)}" font-size="${(8.5/k).toFixed(1)}">${km} km</text>`;
+  }).join('');
+  const acc=Math.max(2,(state.userAccuracy||0)*0.008);
+  gUser.innerHTML=`${rings}<circle class="picker-user-accuracy" cx="${x}" cy="${y}" r="${acc.toFixed(1)}"/><circle class="picker-user-loc" cx="${x}" cy="${y}" r="${(4.5/k).toFixed(1)}"/><circle class="picker-user-pulse" cx="${x}" cy="${y}" r="${(9/k).toFixed(1)}"/>`;
  }
  function setHint(text){hint.textContent=text||'';}
 
