@@ -30,7 +30,11 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  nav('account');await wait(()=>$('#accountPanel').textContent.includes('Local preview'));assert.equal($('#authForm'),null);
  nav('bookings');await wait(()=>document.querySelectorAll('.withdraw-interest').length===3);$('.withdraw-interest').click();await wait(()=>document.querySelectorAll('.withdraw-interest').length===2);
  nav('owner');await wait(()=>$('#ownerMatches').textContent.includes('No compatible demand'));
- nav('search');$('#from').value='EGKB';$('#from').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal($('#map').innerHTML.includes('NaN'),false);assert.equal($('#map .uk-route-line'),null);assert.match($('#map').textContent,/coordinates unavailable/);
+ nav('airports');assert.equal($('#airports').hidden,false);assert.equal(document.querySelectorAll('.airport-marker').length,110);
+ $('#airportSearch').value='Biggin Hill';$('#airportSearch').dispatchEvent(new dom.window.Event('input',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,1);
+ $('.airport-list-item').click();assert.match($('#airportDetails').textContent,/Biggin Hill/);assert.ok($('.airport-direction.google').href.includes('google.com/maps/dir'));assert.ok($('.airport-direction.waze').href.includes('waze.com/ul'));
+ $('[data-use-airport="from"]').click();assert.equal($('#from').value,'EGKB');assert.equal($('#search').hidden,false);
+ nav('search');$('#from').value='EGKB';$('#from').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal($('#map').innerHTML.includes('NaN'),false);assert.ok($('#map .uk-route-line'));assert.match($('#map').textContent,/Selected route/);
  $('#to').value='EGKB';submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('different airports'));
  dom.window.close();
 });
