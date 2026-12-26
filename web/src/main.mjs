@@ -2,6 +2,7 @@ import {airports,slots} from './catalog.mjs';
 import {validateRequest,validateInterest,validateAircraftInterest} from './core.mjs';
 import {validatePassengerInterest} from './demand.mjs';
 import {makeStore} from './store.mjs';
+import {renderAirportMap} from './airport-map.mjs';
 const $=s=>document.querySelector(s), money=p=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(p/100), airport=id=>airports.find(a=>a.id===id), label=id=>airport(id)?.city||id;
 const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const dateOffset=n=>{let d=new Date(today()+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
@@ -41,12 +42,7 @@ $('#app').innerHTML=`<header class="top"><a class="brand" href="#search" aria-la
 $('#from').value='ESH';$('#to').value='NQY';$('#inSlot').value='1';
 function map(){
  const a=airport($('#from').value),b=airport($('#to').value);
- const located=p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon);const pt=(lon,lat)=>[35+(lon+8)*33,18+(59-lat)*31];
- const outline=[[-5.7,50.1],[-4.5,50.2],[-3.6,50.3],[-2,50.6],[-0.2,50.7],[1.4,51.2],[1.7,52.4],[0.3,53.0],[-0.1,54.2],[-1.8,55.8],[-2.1,56.5],[-1.8,57.5],[-3.1,58.4],[-5.1,58.6],[-5.7,57.9],[-5.5,56.6],[-5.8,55.5],[-4.7,54.8],[-3.8,54.4],[-3.2,53.4],[-4.7,53.3],[-4.8,52.1],[-5.4,51.8],[-3.4,51.5],[-3,51.2],[-4.3,51.1],[-5.7,50.1]];
- const ireland=[[-8,55.2],[-6.1,55.3],[-5.4,54.5],[-6.0,53.1],[-7.0,52.2],[-8,52.0],[-8,55.2]];
- const path=p=>p.map((c,i)=>`${i?'L':'M'}${pt(...c).join(',')}`).join(' ')+' Z';
- const routeLocated=located(a)&&located(b);let [x1,y1]=routeLocated?pt(a.lon,a.lat):[0,0],[x2,y2]=routeLocated?pt(b.lon,b.lat):[0,0];
- $('#map').innerHTML=`<div class="map-title"><span class="map-dot"></span> UK airport network <small>Schematic · coordinates incomplete</small></div><svg viewBox="0 0 385 320" role="img" aria-label="Schematic UK airport network"><defs><pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#48646a" stroke-width=".5"/></pattern></defs><rect width="385" height="320" fill="url(#grid)" opacity=".45"/><path d="${path(outline)}" fill="#234c52" stroke="#719d97" stroke-width="1.2"/><path d="${path(ireland)}" fill="#234c52" stroke="#719d97" stroke-width="1.2"/>${routeLocated?`<path d="M${x1},${y1} Q${(x1+x2)/2},${Math.min(y1,y2)-34} ${x2},${y2}" fill="none" stroke="#b6f0c8" stroke-width="2.4" stroke-dasharray="6 5"/>`:""}${airports.filter(located).map(p=>{const [x,y]=pt(p.lon,p.lat),active=p.id===a.id||p.id===b.id;return `<circle cx="${x}" cy="${y}" r="${active?5:2.5}" fill="${active?'#bbf2ca':'#81a8a5'}"><title>${p.city}</title></circle>${active?`<text x="${x+9}" y="${y-8}" fill="#f1fff6" font-size="11" font-weight="700">${p.id}</text>`:''}`}).join('')}</svg><div class="map-route"><span>${a.city}</span><b>↗</b><span>${b.city}</span></div>`;
+ $('#map').innerHTML=renderAirportMap(airports,a,b);
 }
 map();
 function invalidate(){requestId=null;$('#formError').textContent='';map();}

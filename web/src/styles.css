@@ -13,3 +13,20 @@
 .brand small{font-size:7px;letter-spacing:1.05px}
 .hero h1{font-size:clamp(41px,5.2vw,67px);letter-spacing:-3px;line-height:1.02}
 @media(max-width:760px){.brand{font-size:24px}.brand .brandmark{width:37px;height:37px;flex-basis:37px}.hero h1{font-size:clamp(37px,8vw,54px);letter-spacing:-2px}}
+
+/* Geographic route preview: north-up coastline and coordinate-matched markers. */
+.map .uk-network{display:block;width:100%;height:clamp(275px,26vw,330px);background:radial-gradient(ellipse at 53% 45%,#26595844,transparent 72%),#173f46}
+.map-title small{font-size:10px;line-height:1.3;text-align:right}
+.uk-land{fill:#2a555b;stroke:#91b8ae;stroke-width:.75;stroke-linejoin:round;fill-rule:evenodd;vector-effect:non-scaling-stroke}
+.uk-land.context{fill:#244b50;stroke:#6b9691}
+.uk-sea-label{font-size:9.5px;font-weight:500;letter-spacing:1.4px;fill:#83b5b4;opacity:.68}
+.uk-place-label{font-size:10px;font-weight:700;letter-spacing:1px;fill:#abccbf;opacity:.75;paint-order:stroke;stroke:#23474d;stroke-width:2px;stroke-linejoin:round}
+.uk-airport{fill:#8ab6b0;opacity:.82}
+.uk-airport.active{fill:#c6f8d4;opacity:1;stroke:#173f46;stroke-width:1}
+.uk-airport-halo{fill:#b5efc9;opacity:.15}
+.uk-route-line{stroke:#c6f8d4;stroke-width:2.5;fill:none;stroke-dasharray:6 5;stroke-linecap:round;animation:flypool-route 1.6s linear infinite}
+.uk-route-glow{stroke:#b5efc9;stroke-width:7;fill:none;opacity:.10;stroke-linecap:round}
+.uk-airport-code{fill:#edfff2;font-size:11px;font-weight:800;paint-order:stroke;stroke:#173f46;stroke-width:3px;stroke-linejoin:round}
+@keyframes flypool-route{to{stroke-dashoffset:-22}}
+@media(prefers-reduced-motion:reduce){.uk-route-line{animation:none}}
+@media(max-width:760px){.map .uk-network{height:clamp(230px,64vw,310px)}.map-title small{font-size:9px}.map-title{gap:5px}}

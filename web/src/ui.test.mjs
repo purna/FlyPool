@@ -10,6 +10,10 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  const submit=selector=>$(selector).dispatchEvent(new dom.window.Event('submit',{bubbles:true,cancelable:true}));
  const nav=tab=>$('button[data-tab="'+tab+'"]').click();
  assert.match($('#mode').textContent,/Local preview/);assert.equal($('#from').options.length,110);
+ assert.ok($('#map svg .uk-land[data-land="United Kingdom"]'));
+ assert.ok($('#map svg .uk-land[data-land="Ireland"]'));
+ assert.ok($('#map svg .uk-route-line'));
+ assert.ok($('#map svg .uk-airport.active'));
  submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('contact email'));
  for(let i=0;i<3;i++){nav('search');$('#contactEmail').value='test'+i+'@example.invalid';$('#contactConsent').checked=true;submit('#bookingForm');await wait(()=>document.querySelectorAll('.withdraw-interest').length===i+1);}
  assert.match($('#bookingList').textContent,/No seats held or payment taken/);assert.equal($('#join'),null);
@@ -26,7 +30,7 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  nav('account');await wait(()=>$('#accountPanel').textContent.includes('Local preview'));assert.equal($('#authForm'),null);
  nav('bookings');await wait(()=>document.querySelectorAll('.withdraw-interest').length===3);$('.withdraw-interest').click();await wait(()=>document.querySelectorAll('.withdraw-interest').length===2);
  nav('owner');await wait(()=>$('#ownerMatches').textContent.includes('No compatible demand'));
- nav('search');$('#from').value='EGKB';$('#from').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal($('#map').innerHTML.includes('NaN'),false);
+ nav('search');$('#from').value='EGKB';$('#from').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal($('#map').innerHTML.includes('NaN'),false);assert.equal($('#map .uk-route-line'),null);assert.match($('#map').textContent,/coordinates unavailable/);
  $('#to').value='EGKB';submit('#bookingForm');await wait(()=>$('#formError').textContent.includes('different airports'));
  dom.window.close();
 });
