@@ -72,7 +72,7 @@ export function renderRangeMap(base,{rangeKm=null,radiusKm=null,serviceAirports=
 // Pan/zoom state is per mounted map instance.
 export function createPickerMap(container,{airports,onSelect,selected=()=>[],maxSelect=0}){
  const maxScale=8,minScale=1;
- const state={scale:1,x:0,y:0,userPos:null,userAccuracy:null,nearbyOnly:false};
+ const state={scale:1,x:0,y:0,userPos:null,userAccuracy:null,nearbyOnly:false,searchPos:null,searchLabel:null};
  const clampPan=()=>{
   const vw=mapWidth*state.scale,vh=mapHeight*state.scale;
   state.x=Math.min(0,Math.max(mapWidth-vw,state.x));
@@ -87,6 +87,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   <div class="picker-canvas" tabindex="0" aria-label="Map. Drag to pan, scroll or buttons to zoom, tap an airport dot to select.">
    <svg class="picker-svg" viewBox="0 0 ${mapWidth} ${mapHeight}" preserveAspectRatio="xMidYMid meet"><defs><pattern id="picker-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" fill="none" stroke="#719d97" stroke-width=".45" opacity=".2"/></pattern></defs><g class="picker-world"><rect width="${mapWidth}" height="${mapHeight}" fill="url(#picker-grid)"/>${land}${geography}<g class="picker-airports"></g><g class="picker-user"></g></g></svg>
   </div>
+  <div class="picker-search" role="search"><input type="search" class="picker-search-input" placeholder="Town, city or postcode" aria-label="Search for a town, city or postcode" autocomplete="off"><button type="button" class="picker-btn picker-search-go" data-act="search-go" aria-label="Search location">Go</button></div>
   <div class="picker-controls">
    <button type="button" class="picker-btn" data-act="zoom-in" aria-label="Zoom in">+</button>
    <button type="button" class="picker-btn" data-act="zoom-out" aria-label="Zoom out">−</button>
@@ -131,7 +132,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   gAirports.innerHTML=airports.filter(located).map(p=>{
    const [x,y]=project(p.lon,p.lat);
    const isSel=chosen.has(p.id),isNear=nearIds.has(p.id);
-   let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${(isSel?5:isNear?4:2.6)/k}"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
+   let dot=`<circle class="picker-dot${isSel?' selected':''}${isNear?' near':''}" data-id="${escape(p.id)}" cx="${x}" cy="${y}" r="${(isSel?5:isNear?4:2.6)/k}" tabindex="0" role="button" aria-label="${escape(isSel?'Deselect':'Select')} ${escape(p.name||p.city)} (${escape(p.icao||p.id)})"><title>${escape(p.name||p.city)} · ${escape(p.icao||p.id)}</title></circle>`;
    if(isSel)dot=`<circle class="uk-airport-halo" cx="${x}" cy="${y}" r="${10/k}"/>`+dot;
    // Dedicated class: .uk-airport-code's CSS font-size would override the
    // zoom-compensating font-size attribute and blow the codes up when zoomed.
@@ -140,7 +141,13 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   }).join('');
  }
  function renderUser(){
-  if(!state.userPos){gUser.innerHTML='';return;}
+  let html='';
+  if(state.searchPos){
+   const [sx,sy]=project(state.searchPos.lon,state.searchPos.lat);
+   const k=state.scale;
+   html+=`<g class="picker-search-pin" transform="translate(${sx.toFixed(1)},${sy.toFixed(1)}) scale(${(1/k).toFixed(2)})"><path d="M0 1C-4.5 1 -7 -1.8 -7 -5.4 -7 -9.9 -3.8 -12 0 -12 3.8 -12 7 -9.9 7 -5.4 7 -1.8 4.5 1 0 1Z" class="picker-search-pin-body"/><circle cy="-5.4" r="2.1" class="picker-search-pin-hole"/><text class="picker-search-pin-label" y="-15" text-anchor="middle" font-size="8.5">${escape(state.searchLabel||'')}</text></g>`;
+  }
+  if(!state.userPos){gUser.innerHTML=html;return;}
   const [x,y]=project(state.userPos.lon,state.userPos.lat);
   // 1° of latitude ≈ 111 km; the projection uses 27.2 map units per degree.
   const kmToUnits=27.2/111;
@@ -150,7 +157,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
    return `<circle class="picker-ring" cx="${x}" cy="${y}" r="${r.toFixed(1)}" vector-effect="non-scaling-stroke"/><text class="picker-ring-label" x="${x}" y="${(y-r-3/k).toFixed(1)}" font-size="${(8.5/k).toFixed(1)}">${km} km</text>`;
   }).join('');
   const acc=Math.max(2,(state.userAccuracy||0)*0.008);
-  gUser.innerHTML=`${rings}<circle class="picker-user-accuracy" cx="${x}" cy="${y}" r="${acc.toFixed(1)}"/><circle class="picker-user-loc" cx="${x}" cy="${y}" r="${(4.5/k).toFixed(1)}"/><circle class="picker-user-pulse" cx="${x}" cy="${y}" r="${(9/k).toFixed(1)}"/>`;
+  gUser.innerHTML=`${html}${rings}<circle class="picker-user-accuracy" cx="${x}" cy="${y}" r="${acc.toFixed(1)}"/><circle class="picker-user-loc" cx="${x}" cy="${y}" r="${(4.5/k).toFixed(1)}"/><circle class="picker-user-pulse" cx="${x}" cy="${y}" r="${(9/k).toFixed(1)}"/>`;
  }
  function setHint(text){hint.textContent=text||'';}
 
@@ -199,6 +206,16 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   dragging.x=e.clientX;dragging.y=e.clientY;
   clampPan();apply();
  });
+ // Keyboard: Enter or Space activates a focused airport dot.
+ canvas.addEventListener('keydown',e=>{
+  if(e.key!=='Enter'&&e.key!==' ')return;
+  const dot=e.target&&e.target.closest?e.target.closest('.picker-dot'):null;
+  if(!dot)return;
+  e.preventDefault();
+  const p=airports.find(a=>a.id===dot.dataset.id);
+  if(p&&onSelect)onSelect(p);
+ });
+
  canvas.addEventListener('pointerup',e=>{
   dropPointer(e);
   const wasTap=dragging&&!dragging.moved;
@@ -225,8 +242,9 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
    const r=svg.getBoundingClientRect();
    const s=Math.min(r.width/mapWidth,r.height/mapHeight);
    const offX=(r.width-mapWidth*s)/2,offY=(r.height-mapHeight*s)/2;
-   const mx=((pinch.cx-r.left-offX)/s-state.x)/state.scale;
-   const my=((pinch.cy-r.top-offY)/s-state.y)/state.scale;
+   // zoomAt expects viewBox (screen) coords, not world coords.
+   const mx=(pinch.cx-r.left-offX)/s;
+   const my=(pinch.cy-r.top-offY)/s;
    if(d>10)zoomAt(mx,my,d/pinch.d);
    pinch.d=d;pinch.cx=(a[0]+b[0])/2;pinch.cy=(a[1]+b[1])/2;
   }
@@ -241,10 +259,55 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   const r=svg.getBoundingClientRect();
   const s=Math.min(r.width/mapWidth,r.height/mapHeight);
   const offX=(r.width-mapWidth*s)/2,offY=(r.height-mapHeight*s)/2;
-  const mx=((e.clientX-r.left-offX)/s-state.x)/state.scale;
-  const my=((e.clientY-r.top-offY)/s-state.y)/state.scale;
+  // zoomAt expects viewBox (screen) coords, not world coords.
+  const mx=(e.clientX-r.left-offX)/s;
+  const my=(e.clientY-r.top-offY)/s;
   zoomAt(mx,my,e.deltaY<0?1.18:1/1.18);
  },{passive:false});
+
+ // Location search: town, city or postcode via free postcodes.io lookups.
+ const searchForm=container.querySelector('.picker-search');
+ const searchInput=container.querySelector('.picker-search-input');
+ const FULL_POSTCODE=/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/;
+ const OUTWARD_CODE=/^[A-Z]{1,2}\d[A-Z\d]?$/;
+ const searchCache=new Map();
+ async function geocodeLocation(q){
+  const norm=q.trim().toUpperCase();
+  if(!norm)return null;
+  if(searchCache.has(norm))return searchCache.get(norm);
+  let out=null;
+  const compact=norm.replace(/\s+/g,'');
+  try{
+   if(FULL_POSTCODE.test(norm)){
+    const j=await(await fetch(`https://api.postcodes.io/postcodes/${encodeURIComponent(compact)}`)).json();
+    if(j&&j.status===200&&j.result)out={lat:j.result.latitude,lon:j.result.longitude,label:j.result.postcode};
+   }else if(OUTWARD_CODE.test(norm)){
+    const j=await(await fetch(`https://api.postcodes.io/outcodes/${encodeURIComponent(compact)}`)).json();
+    if(j&&j.status===200&&j.result)out={lat:j.result.latitude,lon:j.result.longitude,label:j.result.outcode};
+   }
+   if(!out){
+    const j=await(await fetch(`https://api.postcodes.io/places?q=${encodeURIComponent(norm)}&limit=1`)).json();
+    if(j&&j.status===200&&Array.isArray(j.result)&&j.result.length){const p=j.result[0];out={lat:p.latitude,lon:p.longitude,label:p.name_1||p.name1||p.parish||'match'};}
+   }
+  }catch{}
+  searchCache.set(norm,out);
+  return out;
+ }
+ // Enter in the input triggers the search (a <form> can't be used here:
+ // the travel pickers already sit inside the outer booking <form>).
+ const runSearch=async()=>{
+  const q=searchInput.value.trim();
+  if(!q)return;
+  setHint('Searching…');
+  const res=await geocodeLocation(q);
+  if(!res){setHint(`No place found for “${q}”. Try a town, city or full postcode.`);return;}
+  state.searchPos={lat:res.lat,lon:res.lon};state.searchLabel=res.label;
+  focus(res.lon,res.lat,Math.max(state.scale,3.2));
+  setHint(`Showing near ${res.label}. Tap an airport dot to select it.`);
+ };
+ searchForm.addEventListener('submit',e=>e.preventDefault());
+ searchForm.querySelector('[data-act="search-go"]').addEventListener('click',runSearch);
+ searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch();}});
 
  apply();
  return {

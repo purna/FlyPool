@@ -21,8 +21,8 @@ export function validateRequest(input,today) {
 export function validateInterest(input,today) {
  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>12) throw Error('Choose 1–12 passengers.');
  const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
- const legs=(v,max)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>max)throw Error('Choose between one and twelve routes.');return {single,legs:list.map(leg)};};
- const out=legs(input.outbound,12),inb=input.inbound?legs(input.inbound,out.legs.length):null;
+ const legs=(v)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>36)throw Error('Choose up to thirty-six routes (six origins × six destinations).');return {single,legs:list.map(leg)};};
+ const out=legs(input.outbound),inb=input.inbound?legs(input.inbound,out.legs.length):null;
  const outbound=out.legs,inbound=inb?.legs||null;
  if(inbound){
   if(inbound.length!==outbound.length)throw Error('Return routes must mirror the outward routes.');

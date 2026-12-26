@@ -27,7 +27,7 @@ export const airports = [
     "city": "Barra",
     "category": "licence",
     "operationallyVerified": false,
-    "lat": 56.499,
+    "lat": 57.021,
     "lon": -7.443
   },
   {
@@ -687,7 +687,7 @@ export const airports = [
     "city": "North Ronaldsay",
     "category": "licence",
     "operationallyVerified": false,
-    "lat": 59.241,
+    "lat": 59.235,
     "lon": -6.494
   },
   {
@@ -908,7 +908,7 @@ export const airports = [
     "category": "licence",
     "operationallyVerified": false,
     "lat": 59.115,
-    "lon": -6.585
+    "lon": -6.591
   },
   {
     "id": "EGPB",

@@ -85,7 +85,7 @@ function chips(id,list){
  el.querySelectorAll('.chip-x').forEach(b=>b.onclick=()=>{
   const key=id==='#fromChips'?'from':'to';
   if(selection[key].length<=1)return;
-  selection[key]=selection[key].filter(x=>x!==b.dataset.id);syncPickers();
+  selection[key]=selection[key].filter(x=>x!==b.dataset.id);invalidate();syncPickers();
  });
 }
 function syncPickers(){
@@ -101,13 +101,13 @@ function mountPickers(){
   const list=selection.from;
   if(list.includes(p.id))selection.from=list.filter(x=>x!==p.id);
   else{if(list.length>=6)return;selection.from=[...list,p.id];}
-  syncPickers();
+  invalidate();syncPickers();
  }});
  toPicker=createPickerMap($('#toPicker'),{airports,selected:()=>selection.to,maxSelect:6,onSelect:p=>{
   const list=selection.to;
   if(list.includes(p.id))selection.to=list.filter(x=>x!==p.id);
   else{if(list.length>=6)return;selection.to=[...list,p.id];}
-  syncPickers();
+  invalidate();syncPickers();
  }});
 }
 mountPickers();syncPickersRef=syncPickers;syncPickers();
@@ -142,7 +142,7 @@ initAirportDirectory($('#airports'),airports,(direction,id)=>{
 });
 document.querySelectorAll('[data-trip]').forEach(b=>b.onclick=()=>{trip=b.dataset.trip;document.querySelectorAll('[data-trip]').forEach(x=>x.classList.toggle('selected',x===b));$('#returnRow').hidden=trip==='one';$('#inDate').required=trip==='return';invalidate()});
 $('#bookingForm').addEventListener('change',e=>{if(e.target?.id==='from'||e.target?.id==='to')return;$('#inDate').min=$('#outDate').value;if($('#inDate').value<$('#outDate').value)$('#inDate').value=$('#outDate').value;invalidate()});
-$('#swap').onclick=()=>{const f=selection.from;selection.from=selection.to;selection.to=f;syncPickers()};
+$('#swap').onclick=()=>{const f=selection.from;selection.from=selection.to;selection.to=f;invalidate();syncPickers()};
 $('#bookingForm').onsubmit=async e=>{
  e.preventDefault();if(!store||busy)return;busy=true;$('#formError').textContent='';$('#find').disabled=true;
  try{const fromIds=selection.from,toIds=selection.to,passengers=Number($('#people').value);
@@ -155,7 +155,13 @@ $('#bookingForm').onsubmit=async e=>{
  await store.registerInterest({...data,requestId});requestId=null;await switchTab('bookings');
  }catch(e){$('#formError').textContent=e.message}finally{busy=false;$('#find').disabled=false}
 };
-function interestCard(i){const out=i.outbound,back=i.inbound;return `<article class="panel booking"><div class="section-heading"><h2>${safe(label(out.from))} → ${safe(label(out.to))}</h2><span class="pill filling">Interest only</span></div><p>${safe(out.date)} · ${out.slot===null?'Any window':slots[out.slot]} · ${i.passengers} passenger(s)</p>${back?`<p>Return: ${safe(back.date)} · ${back.slot===null?'Any window':slots[back.slot]}</p>`:''}<p class="info">No seats held or payment taken. ${store.mode==='Local preview'?'Saved locally only.':'We may contact you about this route.'}</p><button class="plain withdraw-interest" data-id="${safe(i.id)}">Withdraw interest</button></article>`}
+function interestCard(i){
+ // Submissions store either a single leg or an array of legs (multi-airport selection).
+ const normLegs=v=>Array.isArray(v)?v:[v];
+ const legLine=(l,tag)=>`<p>${tag?tag+': ':''}${safe(label(l.from))} → ${safe(label(l.to))} · ${safe(l.date)} · ${l.slot===null?'Any window':slots[l.slot]}</p>`;
+ const outs=normLegs(i.outbound),backs=i.inbound?normLegs(i.inbound):null;
+ const heading=outs.length===1?`${safe(label(outs[0].from))} → ${safe(label(outs[0].to))}`:`${outs.length} route${outs.length>1?'s':''}${backs?` · ${backs.length}-leg return`:''}`;
+ return `<article class="panel booking"><div class="section-heading"><h2>${heading}</h2><span class="pill filling">Interest only</span></div>${outs.map(l=>legLine(l)).join('')}${backs?backs.map(l=>legLine(l,'Return')).join(''):''}<p>${i.passengers} passenger(s) per route</p><p class="info">No seats held or payment taken. ${store.mode==='Local preview'?'Saved locally only.':'We may contact you about this route.'}</p><button class="plain withdraw-interest" data-id="${safe(i.id)}">Withdraw interest</button></article>`}
 function locationTime(value){try{const d=value?.toDate?value.toDate():new Date(value);return isNaN(d.getTime())?'Not reported':d.toLocaleString('en-GB',{timeZone:'Europe/London'});}catch{return 'Not reported'}}
 async function loadOwners(){const list=$('#ownerList');list.textContent='Loading…';try{const records=await store.aircraftInterests();list.innerHTML=records.length?records.map(r=>`<div class="flight-card"><div class="flight-header"><div><h3>${safe(r.registration)}</h3><p>${safe(r.aircraftType)} · ${r.seats} passenger seats</p></div><span class="pill filling">Pending verification</span></div><div class="card-map">${renderRangeMap(airport(r.currentAirport),{rangeKm:r.maxRangeKm,radiusKm:r.maxDistanceKm,serviceAirports:Array.isArray(r.serviceAirports)?r.serviceAirports.map(airport):[]})}</div><p>Current airport: <strong>${safe(label(r.currentAirport))}</strong> (self-reported)</p><p>Reported: ${safe(locationTime(r.locationReportedAt))} UK time</p><p>Base: ${safe(label(r.homeAirport))}</p>${Array.isArray(r.serviceAirports)&&r.serviceAirports.length?`<p>Also operates from: ${r.serviceAirports.map(a=>safe(label(a))).join(', ')}</p>`:''}${Number.isFinite(r.maxDistanceKm)?`<p>Operating distance: <strong>within ${r.maxDistanceKm} km</strong> of the current airport</p>`:''}${Number.isFinite(r.maxRangeKm)?`<p>Maximum range: <strong>${r.maxRangeKm} km</strong></p>`:''}<p>${safe(r.startDate)} – ${safe(r.endDate)}</p><p>${r.weekdays.map(d=>['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d]).join(', ')} · ${r.windows.map(w=>slots[w]).join(', ')}</p><button class="plain edit-aircraft" data-id="${safe(r.id)}">Update registration</button> <button class="plain withdraw-aircraft" data-id="${safe(r.id)}">Withdraw</button></div>`).join(''):'<div class="empty">No aircraft registered.</div>';
  list.querySelectorAll('.edit-aircraft').forEach(b=>b.onclick=()=>{const r=records.find(x=>x.id===b.dataset.id);for(const k of ['registration','aircraftType','seats','ownerName','email','operatorName','aocNumber','homeAirport','currentAirport','startDate','endDate','preferredDestination'])$('#'+k).value=r[k]??'';$('#maxRangeKm').value=r.maxRangeKm??'';$('#serviceDistance').value=Number.isFinite(r.maxDistanceKm)?String(r.maxDistanceKm):'';serviceAirports=Array.isArray(r.serviceAirports)?[...r.serviceAirports]:[];serviceChips();servicePicker?.refresh();updateRangePreview();document.querySelectorAll('[name=weekday]').forEach(c=>c.checked=r.weekdays.includes(Number(c.value)));document.querySelectorAll('[name=window]').forEach(c=>c.checked=r.windows.includes(Number(c.value)));$('#locationConfirmed').checked=false;$('#ownerContactConsent').checked=false;$('#registration').focus()});

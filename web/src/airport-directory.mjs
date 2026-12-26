@@ -2,6 +2,29 @@ import {directoryAirport} from './airport-details.mjs';
 import {coastlines,coastlinePath,project,mapWidth,mapHeight} from './uk-coastline.mjs';
 
 const regions={'GB-ENG':'England','GB-SCT':'Scotland','GB-WLS':'Wales','GB-NIR':'Northern Ireland'};
+// Free UK postcode geocoding: postcodes.io (open data, no API key). Full postcodes and outward codes.
+const FULL_POSTCODE=/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i;
+const OUTWARD_CODE=/^[A-Z]{1,2}\d[A-Z\d]?$/i;
+async function geocodePostcode(query){
+ const norm=query.toUpperCase().replace(/[^A-Z0-9]/g,'');
+ try{
+  if(FULL_POSTCODE.test(norm)){
+   const j=await(await fetch(`https://api.postcodes.io/postcodes/${norm}`)).json();
+   if(j.status===200&&j.result?.latitude)return {lat:j.result.latitude,lon:j.result.longitude,label:j.result.postcode};
+  }
+  if(OUTWARD_CODE.test(norm)){
+   const j=await(await fetch(`https://api.postcodes.io/outcodes/${norm}`)).json();
+   if(j.status===200&&j.result?.latitude)return {lat:j.result.latitude,lon:j.result.longitude,label:j.result.outcode};
+  }
+ }catch{/* offline or unknown: fall through to text search */}
+ return null;
+}
+const distanceKm=(a,spot)=>{
+ const R=6371,toR=d=>d*Math.PI/180;
+ const dLat=toR(spot.lat-a.lat),dLon=toR(spot.lon-a.lon);
+ const h=Math.sin(dLat/2)**2+Math.cos(toR(spot.lat))*Math.cos(toR(a.lat))*Math.sin(dLon/2)**2;
+ return 2*R*Math.asin(Math.sqrt(h));
+};
 const sizes={small_airport:'Small airfield',medium_airport:'Regional / medium airport',large_airport:'Large airport'};
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const located=a=>Number.isFinite(a?.lat)&&Number.isFinite(a?.lon);
@@ -21,7 +44,7 @@ export function airportDirections(a){
 }
 export function airportDirectoryMarkup(){
  return `<section id="airports" hidden><div class="page-heading airport-page-heading"><div><h1>Explore UK airports</h1><p>Discover regional airports and smaller airfields near you.</p></div><span class="airport-directory-total" id="airportDirectoryTotal"></span></div>
- <div class="airport-filters panel"><label>Search airports<input type="search" id="airportSearch" placeholder="Name, place or airport code" autocomplete="off"></label><label>Country<select id="airportRegion"><option value="">All UK countries</option><option value="GB-ENG">England</option><option value="GB-SCT">Scotland</option><option value="GB-WLS">Wales</option><option value="GB-NIR">Northern Ireland</option></select></label><label>Airport type<select id="airportSize"><option value="">All airport types</option><option value="small_airport">Small airfields</option><option value="medium_airport">Regional / medium airports</option><option value="large_airport">Large airports</option></select></label><button type="button" class="plain" id="airportClear">Clear filters</button></div>
+ <div class="airport-filters panel"><label>Search airports<input type="search" id="airportSearch" placeholder="Name, place, code — or a UK postcode" autocomplete="off"></label><label>Country<select id="airportRegion"><option value="">All UK countries</option><option value="GB-ENG">England</option><option value="GB-SCT">Scotland</option><option value="GB-WLS">Wales</option><option value="GB-NIR">Northern Ireland</option></select></label><label>Airport type<select id="airportSize"><option value="">All airport types</option><option value="small_airport">Small airfields</option><option value="medium_airport">Regional / medium airports</option><option value="large_airport">Large airports</option></select></label><button type="button" class="plain" id="airportClear">Clear filters</button></div>
  <div class="airport-explorer"><div class="airport-map-panel panel"><div class="airport-map-heading"><div><h2>Airport network</h2><p id="airportCount" role="status"></p></div><div class="airport-map-controls"><button type="button" id="airportZoomOut" aria-label="Zoom out">−</button><button type="button" id="airportZoomIn" aria-label="Zoom in">+</button><button type="button" id="airportMapReset" aria-label="Reset map view">↺</button></div></div><div class="airport-map-canvas" id="airportMapCanvas"></div><div class="airport-leaflet" id="airportLeaflet" hidden></div><div class="airport-map-legend"><span><i class="airport-legend-small"></i> Small</span><span><i class="airport-legend-medium"></i> Regional</span><span><i class="airport-legend-large"></i> Large</span><span><i class="airport-legend-selected"></i> Selected</span></div><p class="airport-map-credit">Coastline: Natural Earth · Map data © OpenStreetMap contributors · Airport reference data: OurAirports · Not for flight navigation</p></div>
  <div class="airport-sidebar"><div class="panel airport-details" id="airportDetails" aria-live="polite"><h2>Select an airport</h2><p>Choose a marker or an airport from the list to view its details and directions.</p></div><div class="panel airport-list-panel"><div class="section-heading"><h2>Airport directory</h2><span id="airportListCount" class="airport-list-count"></span></div><div id="airportDirectoryList" class="airport-directory-list"></div></div></div></div>
  <div class="info airport-disclaimer"><strong>Directory, not confirmed services.</strong> Based on the 110 fixed-wing candidate aerodromes in FlyPool’s CAA directory snapshot. Some sites are private, restricted, seasonal or require prior permission. Airfield category and scheduled service information do not establish suitability for small aircraft or commercial passenger operations. Confirm access and the appropriate passenger entrance with the airport before travelling.</div></section>`;
@@ -30,11 +53,14 @@ export function airportDirectoryMarkup(){
 export function initAirportDirectory(root,airports,onUse){
  const data=airportDirectoryData(airports), byId=new Map(data.map(a=>[a.id,a]));
  const $=s=>root.querySelector(s);
- let selected=null,zoom=1,center=[mapWidth/2,mapHeight/2],results=data;
+ let selected=null,zoom=1,center=[mapWidth/2,mapHeight/2],results=data,postcodeSpot=null,postcodeTimer=null,postcodeSeq=0,postcodePin=null;
  $('#airportDirectoryTotal').textContent=`${data.length} aerodromes`;
  function getResults(){
   const q=$('#airportSearch').value.toLowerCase().trim(), region=$('#airportRegion').value,size=$('#airportSize').value;
-  return data.filter(a=>(!region||a.region===region)&&(!size||a.size===size)&&(!q||[a.name,a.catalogueName,a.city,a.town,a.icao,a.referenceIcao,a.iata,regions[a.region]].join(' ').toLowerCase().includes(q)));
+  const filtered=data.filter(a=>(!region||a.region===region)&&(!size||a.size===size)&&(!q||[a.name,a.catalogueName,a.city,a.town,a.icao,a.referenceIcao,a.iata,regions[a.region]].join(' ').toLowerCase().includes(q)));
+  // Postcode search: rank mapped airports by distance from the resolved location.
+  if(postcodeSpot)return filtered.filter(located).map(a=>({...a,postcodeKm:distanceKm(a,postcodeSpot)})).sort((a,b)=>a.postcodeKm-b.postcodeKm);
+  return filtered;
  }
  function updateView(){
   const svg=$('#airportMapCanvas svg');if(!svg)return;
@@ -49,11 +75,16 @@ export function initAirportDirectory(root,airports,onUse){
    const [x,y]=project(a.lon,a.lat),active=a.id===selected,cls=a.size==='small_airport'?'small':a.size==='large_airport'?'large':'medium';
    return `<g class="airport-marker ${cls}${active?' selected':''}" role="button" tabindex="0" aria-label="${esc(a.catalogueName)} · ${esc(a.icao)}" aria-pressed="${active}" data-airport-id="${esc(a.id)}" data-x="${x}" data-y="${y}" transform="translate(${x} ${y})"><title>${esc(a.name)} · ${esc(a.icao)}</title><circle class="airport-marker-hit" r="7"/>${active?'<circle class="airport-selected-ring" r="8"/>':''}<circle class="airport-marker-dot" r="${active?4.5:3}"/>${active?`<text class="airport-marker-code" x="8" y="-7">${esc(a.iata||a.icao)}</text>`:''}</g>`;
   }).join('');
-  $('#airportMapCanvas').innerHTML=`<svg viewBox="0 0 ${mapWidth} ${mapHeight}" role="group" aria-label="Interactive map of UK aerodromes"><defs><pattern id="airport-directory-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" stroke="#89b2ae" stroke-width=".5" fill="none" opacity=".16"/></pattern></defs><rect width="${mapWidth}" height="${mapHeight}" fill="url(#airport-directory-grid)"/>${land}<g>${markers}</g></svg>`;
+  let spot='';
+  if(postcodeSpot&&located(postcodeSpot)){
+   const [x,y]=project(postcodeSpot.lon,postcodeSpot.lat);
+   spot=`<g id="postcodeSpotSvg" transform="translate(${x} ${y})"><circle r="6" class="postcode-pin"/><circle r="11" class="postcode-pin-ring"/><text class="postcode-pin-label" x="9" y="-9">${esc(postcodeSpot.label)}</text></g>`;
+  }
+  $('#airportMapCanvas').innerHTML=`<svg viewBox="0 0 ${mapWidth} ${mapHeight}" role="group" aria-label="Interactive map of UK aerodromes"><defs><pattern id="airport-directory-grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" stroke="#89b2ae" stroke-width=".5" fill="none" opacity=".16"/></pattern></defs><rect width="${mapWidth}" height="${mapHeight}" fill="url(#airport-directory-grid)"/>${land}${spot}<g>${markers}</g></svg>`;
   updateView();
  }
  function drawList(){
-  $('#airportDirectoryList').innerHTML=results.length?results.map(a=>`<button type="button" class="airport-list-item${a.id===selected?' selected':''}" data-airport-id="${esc(a.id)}" aria-pressed="${a.id===selected}"><span><strong>${esc(a.catalogueName)}</strong><small>${esc([regions[a.region],sizeLabel(a)].filter(Boolean).join(' · '))}</small></span><span class="airport-list-code">${esc(a.icao)}</span></button>`).join(''):'<p class="airport-no-results">No matching airports. Try clearing the filters.</p>';
+  $('#airportDirectoryList').innerHTML=results.length?results.map(a=>`<button type="button" class="airport-list-item${a.id===selected?' selected':''}" data-airport-id="${esc(a.id)}" aria-pressed="${a.id===selected}"><span><strong>${esc(a.catalogueName)}</strong><small>${esc([regions[a.region],sizeLabel(a)].filter(Boolean).join(' · '))}${Number.isFinite(a.postcodeKm)?` · ${a.postcodeKm<1?'<1':Math.round(a.postcodeKm)} km from ${esc(postcodeSpot.label)}`:''}</small></span><span class="airport-list-code">${esc(a.icao)}</span></button>`).join(''):'<p class="airport-no-results">No matching airports. Try clearing the filters.</p>';
  }
  function drawDetails(){
   const a=byId.get(selected),el=$('#airportDetails');
@@ -76,12 +107,46 @@ export function initAirportDirectory(root,airports,onUse){
  }
  function refresh(){
   results=getResults();if(!results.some(a=>a.id===selected))selected=null;
+  const q=$('#airportSearch').value.trim();
   $('#airportCount').textContent=leafletActive?`${results.filter(located).length} airports · click a marker for details`:`${results.filter(located).length} mapped airports · select a marker`;
   $('#airportListCount').textContent=String(results.length);
-  updateMarkers();drawMap();drawList();drawDetails();
+  updateMarkers();drawPostcodeSpot();updateView();drawMap();drawList();drawDetails();
+ }
+ // Postcode pin on the Leaflet map (SVG pin is rendered by drawMap) plus panning to the area.
+ function drawPostcodeSpot(){
+  if(!leafletActive)return;
+  if(postcodePin){leafletMap.removeLayer(postcodePin);postcodePin=null;}
+  if(postcodeSpot){
+   postcodePin=L.circleMarker([postcodeSpot.lat,postcodeSpot.lon],{radius:7,color:'#0b795c',weight:2,fillColor:'#a5ebc5',fillOpacity:.9}).addTo(leafletMap);
+   postcodePin.bindTooltip(`Near ${postcodeSpot.label}`,{direction:'top'});
+  }
+ }
+ // Postcode search: debounced lookup, ranks airports by distance from the resolved location.
+ function onSearchInput(){
+  const q=$('#airportSearch').value.trim();
+  clearTimeout(postcodeTimer);
+  if(!q||!(FULL_POSTCODE.test(q)||OUTWARD_CODE.test(q))){
+   postcodeSpot=null;postcodeSeq++;
+   if(leafletActive)leafletMap.setView([54.5,-3.4],6,{animate:true});
+   refresh();return;
+  }
+  const seq=++postcodeSeq;
+  postcodeTimer=setTimeout(async()=>{
+   const spot=await geocodePostcode(q);
+   if(seq!==postcodeSeq)return;
+   if(spot){
+    postcodeSpot=spot;
+    if(leafletActive){drawPostcodeSpot();leafletMap.setView([spot.lat,spot.lon],Math.max(leafletMap.getZoom(),9),{animate:true});}
+    else{center=project(spot.lon,spot.lat);zoom=Math.max(2,zoom);}
+   }else postcodeSpot=null;
+   refresh();
+   if(spot)$('#airportCount').textContent=`Airports nearest to ${spot.label} · Clear search to see all`;
+  },350);
+  postcodeSpot=null;
+  refresh();
  }
  for(const id of ['#airportSearch','#airportRegion','#airportSize']){
-  $(id).addEventListener(id==='#airportSearch'?'input':'change',refresh);
+  $(id).addEventListener(id==='#airportSearch'?'input':(id==='#airportRegion'?'change':'change'),id==='#airportSearch'?onSearchInput:refresh);
  }
  // Real tile map (Leaflet + OpenStreetMap). Falls back to the stylised SVG map when
  // Leaflet cannot run (e.g. test DOM): hidden behind devicePixelRatio, which real browsers have.
@@ -133,7 +198,7 @@ export function initAirportDirectory(root,airports,onUse){
   const m=markerById.get(selected);
   if(m){m.setStyle({radius:a.size==='large_airport'?8.5:a.size==='medium_airport'?7:6,weight:2.5,fillColor:'#5fd6a4'});leafletMap.openPopup(m.getPopup(),[a.lat,a.lon],{animate:false});}
  }
- $('#airportClear').onclick=()=>{for(const id of ['#airportSearch','#airportRegion','#airportSize'])$(id).value='';zoom=1;center=[mapWidth/2,mapHeight/2];refresh();};
+ $('#airportClear').onclick=()=>{for(const id of ['#airportSearch','#airportRegion','#airportSize'])$(id).value='';zoom=1;center=[mapWidth/2,mapHeight/2];postcodeSpot=null;clearTimeout(postcodeTimer);if(leafletActive)leafletMap.setView([54.5,-3.4],6,{animate:true});refresh();};
  $('#airportDirectoryList').onclick=e=>{const b=e.target.closest('[data-airport-id]');if(b)select(b.dataset.airportId,{zoomTo:true});};
  $('#airportMapCanvas').onclick=e=>{const b=e.target.closest('[data-airport-id]');if(b)select(b.dataset.airportId);};
  $('#airportMapCanvas').addEventListener('keydown',e=>{
