@@ -59,7 +59,7 @@ No public user registration can self-approve an aircraft. Any real inventory nee
 Guest email is self-reported and unverified. Optional guest-account linking supports durable identity when Firebase is configured. A different sign-in identity cannot automatically access a previous guest's records. A support-based withdrawal path must be created.
 
 ### Aircraft owner / operator
-1. Register aircraft registration mark, type, declared passenger capacity (1–12), home/current airport, availability range, allowed weekdays/windows, optional target destination and contact/permission.
+1. Register aircraft registration mark, type, declared passenger capacity (1–12), home/current airport, availability range, allowed weekdays/windows, optional target destination, optional ground facilities (overnight stay, hangarage, toilets, PPR, refuelling, free-text notes) and contact/permission.
 2. Enter operator name/AOC details if applicable.
 3. Update or withdraw the private lead; all registrations remain pending verification.
 4. View compatible anonymous route demand for their own aircraft only. A compatible result is not a flight offer or live availability.
@@ -108,7 +108,7 @@ Firestore collections in the existing prototype:
 | Collection | Intended data / access |
 |---|---|
 | interests/{uid_requestId} | Route/date/windows (single leg, or one leg per selected origin/destination pair when several airports are chosen), travellers, self-reported email, permission, status, timestamps; owner-private. |
-| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, optional maxRangeKm (50–2000 km, filters matched routes by great-circle leg distance), availability, permission, verification status; owner-private. |
+| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, optional maxRangeKm (50–2000 km, filters matched routes by great-circle leg distance), optional ground facilities (overnightParking, hangarage, toilets, ppr, refuelling enum, groundNotes ≤200 chars), availability, permission, verification status; owner-private. |
 | flights/{route_date_window} | Future verified offers only; authenticated read, server/admin writes. Empty by design. |
 | bookings/{uid_requestId} | Future reservations, selected legs, fare and payment metadata; owner-private. |
 | identities/{uid} | Future verification status and provider references; server-only. |
