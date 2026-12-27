@@ -152,7 +152,10 @@ export function initAirportDirectory(root,airports,onUse){
  function refresh(){
   results=getResults();if(!results.some(a=>a.id===selected))selected=null;
   const q=$('#airportSearch').value.trim();
-  $('#airportCount').textContent=leafletActive?`${results.filter(located).length} airports · click a marker for details`:`${results.filter(located).length} mapped airports · select a marker`;
+  const airstripIds=data.filter(a=>a.directoryOnly).map(a=>a.id);
+  const researched=airstripIds.filter(id=>airstripOperatorDetails[id]).length;
+  const research=` · operator research ${researched}/${airstripIds.length}`;
+  $('#airportCount').textContent=leafletActive?`${results.filter(located).length} airports · click a marker for details${research}`:`${results.filter(located).length} mapped airports · select a marker${research}`;
   $('#airportListCount').textContent=String(results.length);
   updateMarkers();drawPostcodeSpot();updateView();drawMap();drawList();drawDetails();
  }

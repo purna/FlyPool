@@ -8,6 +8,50 @@
 // - Nothing here grants passenger-carrying approval; the UI states this wherever
 //   the details appear. Keys: airstrip-candidate ids (OA-*) or CAA catalog ids.
 export const airstripOperatorDetails = {
+ 'PRIVATE-EGKL': {
+  operator:'Deanland Airfield (David Brook & Charles Price, managing partners)',
+  address:'Ripe Lane, Ripe, East Sussex, BN8 6AR',
+  publishedAccess:'PPR mandatory by phone or online form before every visit; unauthorised landings charged £100; short grass runway — pilots must confirm aircraft performance; the operator strongly recommends a road recce before flying in',
+  publishedFees:'SEP landing £15 · helicopters £60 day / £120 night · parking £15/night',
+  publishedRunway:'Grass 06/24 · 600 m take-off / 500 m landing (24 RH, 06 LH); the short winter runway on the east side is not available to visitors',
+  publishedFacilities:'Runway/helipad edge lighting on request (non-compliant); helicopters accepted — fly the fixed-wing circuit; landing and parking at own risk',
+  contactPhone:'07785 316368',
+  contactEmail:'david@deanland-airfield.co.uk',
+  operatorWebsite:'https://www.deanland-airfield.co.uk/procedures',
+  additionalSource:'https://www.deanland-airfield.co.uk/online-ppr',
+  checkedDate:'2026-12-27'
+ },
+ 'PRIVATE-EGMJ': {
+  operator:'Mark & John Jefferies (Little Gransden Aerodrome)',
+  publishedAccess:'Strictly PPR by phone (Mark 07785 538317 · John 07770 922682; WhatsApp available); overseas/returning pilots must file sGAR 24 h ahead and send the confirmation to the airfield before arrival',
+  publishedFees:'£10 landing, payable in the club room; the flight records book must be completed (planning condition limits daily movements)',
+  publishedRunway:'Grass 10/28 · 810 m TORA (landing distance shorter due to a hedge at the 28 threshold)',
+  publishedFacilities:'EGMJ radio a/g 130.855; aerobatics in the overhead; paramotor NOTAMs likely when winds <10 mph; Gransden Lodge gliding site 1.5 nm NE — winch cables to 3,000 ft, cross above 2,500 ft',
+  operatorWebsite:'https://littlegransdenflyingclub.co.uk/index.php/egmj-a-f-info/',
+  checkedDate:'2026-12-27'
+ },
+ 'PRIVATE-EGTD': {
+  operator:'Dunsfold Park Ltd (Dunsfold Aerodrome)',
+  publishedAccess:'Strictly PPR — call Aerodrome Ops; PPR window 07:30–19:30 Mon–Fri and 07:30–15:00 Sat (+1 BST)',
+  publishedRunway:'Asphalt 07/25 · 1,525 × 45 m (25: 1,374 m TODA with avoid area on approach); runway edge lighting by appointment; dedicated helicopter landing area (PPR as above)',
+  publishedFacilities:'DUNSFOLD RADIO 119.105 MHz from 10 nm; hangarage by mutual agreement with Dunsfold Park Ltd',
+  publishedFuel:'Avgas and Jet A-1 available by arrangement (prices not published)',
+  contactPhone:'01483 200900',
+  operatorWebsite:'https://www.dunsfoldpark.com/?catid=0&id=10',
+  checkedDate:'2026-12-27'
+ },
+ 'PRIVATE-EGTW': {
+  operator:'Austen Aviation Services Ltd (Oaksey Park Airfield)',
+  publishedAccess:'PPR highly recommended (email or phone); no overhead joins, live-side joins only, 1,000 ft QFE; radio blind calls required at all times (132.230); no visitor landings outside operating hours — out of hours £50/h (£75/h after 21:00 local) by arrangement; no visitors by road unless prearranged',
+  publishedFees:'Single-engine £15 · twin £25 · landing fee waived with 75 L+ fuel uplift',
+  publishedFuel:'Avgas 100LL £2.14 · UL94 £2.42 · Jet A-1 (F35) £1.50 per litre incl VAT; Jet A-1 purchases require an HMRC Excise Notice 554 declaration for private pleasure flying',
+  publishedOpening:'Daily 09:00–16:00 local (winter) / 10:00–18:00 local (summer)',
+  publishedRunway:'Grass 04/22 · 1,014 × 25 m (17 take-off only, 35 landing only) and 17/35 · 736 × 22 m',
+  contactPhone:'01666 577 130',
+  contactEmail:'oakseyppr@gmail.com',
+  operatorWebsite:'https://www.oakseyparkairfield.co.uk/pilot-information',
+  checkedDate:'2026-12-27'
+ },
  'OA-320853': {
   operator:'Swanborough Aero Club Ltd',
   address:'The Droveway, Swanborough, Lewes, BN7 3NF',
