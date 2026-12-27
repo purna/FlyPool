@@ -241,3 +241,11 @@ img,svg{max-width:100%}
 .postcode-pin{fill:#a5ebc5;stroke:#0b795c;stroke-width:1.5}
 .postcode-pin-ring{fill:none;stroke:#0b795c;stroke-width:1;opacity:.5;stroke-dasharray:3 2}
 .postcode-pin-label{fill:#0b4a3c;font-size:9px;font-weight:800;paint-order:stroke;stroke:#fff;stroke-width:2.5px;stroke-linejoin:round}
+
+/* Private / permission-controlled directory markers. */
+.airport-marker.private:not(.selected) .airport-marker-dot{fill:#c49af5;stroke:#47336b}
+.airport-map-legend .airport-legend-private{background:#c49af5;border-color:#684393}
+.private-airfield-note{background:#f4ebfd;color:#51356e;padding:10px;border-radius:8px;font-weight:600}
+
+.airport-marker.candidate:not(.selected) .airport-marker-dot{fill:#94a3b8;stroke:#334155}
+.airport-map-legend .airport-legend-candidate{background:#94a3b8;border-color:#64748b}
