@@ -3,6 +3,8 @@ import {readFile} from 'node:fs/promises';
 import {resolve,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
+import {airstripDetails,airstripDetailsMetadata} from '../../web/src/airstrip-details-data.mjs';
+import {airstripOperatorDetails} from '../../web/src/airstrip-operator-details.mjs';
 
 const PROJECT='flypool-5e52f', COLLECTION='airstrips';
 const SOURCE='https://davidmegginson.github.io/ourairports-data/airports.csv';
@@ -44,8 +46,10 @@ export async function main(){
   meta=JSON.parse(await readFile(resolve(root,'data/uk-airstrips-import.json'),'utf8'));
  }catch(e){if(e.code==='ENOENT')throw new Error('Full dataset missing. Run python3 scripts/import-uk-airstrips.py from the project root first.');throw e;}
  const valid=validateImport(records,meta);
- const hash=createHash('sha256').update(JSON.stringify(valid)).digest('hex');
- console.log(JSON.stringify({mode:flags.has('--apply')?'APPLY':'DRY RUN',project:PROJECT,collection:COLLECTION,documents:valid.length,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,digest:hash},null,2));
+ requireCondition(airstripDetailsMetadata.directorySourceSha256===meta.source_sha256&&airstripDetailsMetadata.recordCount===valid.length&&Object.keys(airstripDetails).length===valid.length&&valid.every(r=>Object.hasOwn(airstripDetails,r.id)),'Reference details missing or stale. Rerun scripts/enrich-uk-airstrips.py after refreshing the base directory.');
+ const enriched=valid.map(r=>({...r,referenceDetails:airstripDetails[r.id],operatorDetails:airstripOperatorDetails[r.id]??null}));
+ const hash=createHash('sha256').update(JSON.stringify(enriched)).digest('hex');
+ console.log(JSON.stringify({mode:flags.has('--apply')?'APPLY':'DRY RUN',project:PROJECT,collection:COLLECTION,documents:valid.length,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,digest:hash},null,2));
  if(!flags.has('--apply')){console.log('No database changes made. Rerun with --apply to upload.');return;}
  requireCondition(!process.env.FIRESTORE_EMULATOR_HOST,'FIRESTORE_EMULATOR_HOST is set; unset it before running the production import.');
  const {initializeApp,applicationDefault,deleteApp}=await import('firebase-admin/app');
@@ -56,7 +60,7 @@ export async function main(){
   const col=db.collection(COLLECTION);
   for(let i=0;i<valid.length;i+=300){
    const batch=db.batch();
-   for(const r of valid.slice(i,i+300)){
+   for(const r of enriched.slice(i,i+300)){
     // Only replace importer-owned fields. Keep any independent operator verification,
     // notes or admin fields intact. The imported data is never commercial approval.
     batch.set(col.doc(r.id),{directory:r,sourceDigest:hash,syncedAt:FieldValue.serverTimestamp()},{mergeFields:['directory','sourceDigest','syncedAt']});
@@ -70,7 +74,7 @@ export async function main(){
    for(const doc of docs)if(doc.exists&&doc.get('sourceDigest')===hash)count++;
   }
   requireCondition(count===valid.length,'Read-back count mismatch; rerun the same import to repair');
-  await db.collection('airstripImports').doc(hash).set({source:meta.source,sourceSha256:meta.source_sha256,documentCount:count,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,completedAt:FieldValue.serverTimestamp()},{merge:true});
+  await db.collection('airstripImports').doc(hash).set({source:meta.source,sourceSha256:meta.source_sha256,documentCount:count,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,completedAt:FieldValue.serverTimestamp()},{merge:true});
   console.log('Verified '+count+' Firestore documents in '+PROJECT+'/'+COLLECTION+'.');
  }finally{await deleteApp(app);}
 }

@@ -1,4 +1,6 @@
 import {privateAirstrips} from './private-airstrips.mjs';
+import {airstripDetails,airstripDetailsMetadata} from './airstrip-details-data.mjs';
+import {airstripOperatorDetails} from './airstrip-operator-details.mjs';
 import {directoryAirport} from './airport-details.mjs';
 import {coastlines,coastlinePath,project,mapWidth,mapHeight} from './uk-coastline.mjs';
 
@@ -31,10 +33,32 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const located=a=>Number.isFinite(a?.lat)&&Number.isFinite(a?.lon);
 const land=coastlines.map(s=>`<path class="uk-land${s.uk?'':' context'}" d="${coastlinePath(s.polygons)}"/>`).join('');
 const sizeLabel=a=>sizes[a.size]||'Aerodrome';
+const metric=ft=>Number.isFinite(ft)?Math.round(ft*0.3048).toLocaleString('en-GB')+' m':'';
+const link=(url,label)=>typeof url==='string'&&/^https:\/\//.test(url)?`<a target="_blank" rel="noopener noreferrer" href="${esc(url)}">${esc(label)} ↗</a>`:'';
+const surfaceLabel=s=>({GRASS:'Grass',TURF:'Grass / turf',GRS:'Grass',ASPH:'Asphalt',CONC:'Concrete',GRVL:'Gravel'}[String(s).toUpperCase()]||s);
+function runwayText(r){
+ const dimensions=[metric(r.lengthFt),metric(r.widthFt)].filter(Boolean).join(' × ');
+ return [dimensions,surfaceLabel(r.surface),r.listedClosed===true?'Listed closed':null].filter(Boolean).join(' · ')||'Dimensions / surface not published';
+}
+function referenceFacts(a,compact=false){
+ const d=a.referenceDetails,o=a.operatorDetails;
+ if(!a.directoryOnly)return [];
+ const runway=o?.publishedRunway||d?.runways?.map(runwayText).join('; ');
+ const facts=[['Operator',o?.operator],['Published access',o?.publishedAccess],['Runway reference',runway],['Elevation',Number.isFinite(a.elevationFt??d?.elevationFt)?(a.elevationFt??d.elevationFt).toLocaleString('en-GB')+' ft':null],['Address',o?.address]];
+ if(!compact)facts.push(['Local reference code',d?.localCode],['Runway data',runway?null:'No published runway details in source'],['Operator contact',o?.contactEmail]);
+ return facts.filter(([,v])=>v);
+}
+function referenceLinks(a){
+ const d=a.referenceDetails,o=a.operatorDetails;
+ return [link(o?.operatorWebsite,'Operator information'),link(o?.additionalSource,'Estate information'),link(a.website||d?.website,'Listed website'),link(d?.wiki,'Wikipedia'),link(d?.sourceUrl||a.source,'Airfield reference')].filter(Boolean).join(' · ');
+}
+function referenceNotice(a){
+ return a.operatorDetails?.publishedAccess?'Published access policy is not current permission. Confirm with the operator. Information only; not for flight planning.':'Access and operating status unverified. Confirm with the operator. Information only; not for flight planning.';
+}
 
 export function airportDirectoryData(airports){
  const existingCodes=new Set(airports.map(a=>a.icao));
- return [...airports.map(directoryAirport),...privateAirstrips.filter(a=>!existingCodes.has(a.icao))].sort((a,b)=>a.catalogueName.localeCompare(b.catalogueName,'en-GB'));
+ return [...airports.map(directoryAirport),...privateAirstrips.filter(a=>!existingCodes.has(a.icao)).map(a=>({...a,referenceDetails:airstripDetails[a.id],operatorDetails:airstripOperatorDetails[a.id]}))].sort((a,b)=>a.catalogueName.localeCompare(b.catalogueName,'en-GB'));
 }
 export function airportDirections(a){
  // Search by public airport name and town: airfield reference coordinates can be on a runway rather than at a road entrance.
@@ -96,9 +120,14 @@ export function initAirportDirectory(root,airports,onUse){
   const website=a.website&&/^https?:\/\//.test(a.website)?`<a class="airport-website" target="_blank" rel="noopener noreferrer" href="${esc(a.website)}">Listed airport website ↗</a>`:'';
   const infoLink=a.wiki&&/^https?:\/\//.test(a.wiki)?`<a class="airport-website" target="_blank" rel="noopener noreferrer" href="${esc(a.wiki)}">More airport information ↗</a>`:'';
   const list=[['ICAO',a.icao],['IATA',a.iata||'Not listed'],['Location',a.town||a.city],['Country',regions[a.region]||'United Kingdom'],['Airport type',sizeLabel(a)],['CAA directory',a.directoryOnly?'Separate directory listing; licence not verified':a.category==='certificate'?'Certificated aerodrome':'Permanent licence'],['Elevation',Number.isFinite(a.elevationFt)?`${a.elevationFt.toLocaleString('en-GB')} ft`:'Not listed'],['Scheduled airline service',a.scheduled?'Listed':'Not listed'],['Reference coordinates',located(a)?`${a.lat.toFixed(4)}°, ${a.lon.toFixed(4)}°`:'Not available']];
-  if(a.directoryOnly)list.push(['Access',a.access],['FlyPool availability','Information only — not approved for passenger journeys']);
+  if(a.directoryOnly){
+   const extra=referenceFacts(a).filter(([k])=>k!=='Elevation'&&k!=='Published access');
+   const elevation=a.elevationFt??a.referenceDetails?.elevationFt;
+   if(Number.isFinite(elevation))list.find(([k])=>k==='Elevation')[1]=elevation.toLocaleString('en-GB')+' ft';
+   list.push(...extra,['Access',a.operatorDetails?.publishedAccess||a.access],['FlyPool availability','Information only — not approved for passenger journeys']);
+  }
   if(a.referenceIcao!==a.icao)list.push(['Reference code',a.referenceIcao+' (confirm current code with airport)']);
-  el.innerHTML=`<div class="airport-detail-title"><span class="airport-detail-code">${esc(a.iata||a.icao)}</span><h2>${esc(a.catalogueName)}</h2><p>${esc(a.name)}</p></div><div class="airport-detail-map" id="airportDetailMap" aria-label="Airport location map"></div><dl class="airport-detail-facts">${list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><div class="airport-external-links">${website}${infoLink}${sourceLink}</div>${a.size==="airstrip_candidate"?`<p class="private-airfield-note">Access and operational status are unverified. Contact the operator before planning a visit. No directions are provided until access is confirmed.</p>`:`<h3 class="airport-directions-heading">How to get here</h3><div class="airport-directions"><a class="airport-direction google" href="${esc(directions.google)}" target="_blank" rel="noopener noreferrer">Google Maps <span>↗</span></a><a class="airport-direction waze" href="${esc(directions.waze)}" target="_blank" rel="noopener noreferrer">Waze <span>↗</span></a></div>`}${a.directoryOnly?'<p class="airport-entry-note private-airfield-note">Contact the operator and obtain permission before travelling. Do not use reference coordinates as a road entrance. No passenger service is confirmed.</p>':'<p class="airport-entry-note">Check the correct public or passenger entrance in your navigation app. Airport reference coordinates are not road entrances.</p><button type="button" class="primary wide" data-use-airport="from">Fly from here <span>→</span></button><button type="button" class="airport-secondary" data-use-airport="to">Fly to here</button>'}`;
+  el.innerHTML=`<div class="airport-detail-title"><span class="airport-detail-code">${esc(a.iata||a.icao)}</span><h2>${esc(a.catalogueName)}</h2><p>${esc(a.operatorDetails?.description||a.name)}</p></div><div class="airport-detail-map" id="airportDetailMap" aria-label="Airport location map"></div><dl class="airport-detail-facts">${list.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl><div class="airport-external-links">${a.directoryOnly?referenceLinks(a):website+infoLink+sourceLink}</div>${a.directoryOnly&&a.referenceDetails?.matchMethod?`<small>OurAirports reference snapshot: ${esc(airstripDetailsMetadata.generatedAt.slice(0,10))}. Not for flight planning.</small>`:''}${a.size==="airstrip_candidate"?`<p class="private-airfield-note">${esc(referenceNotice(a))} No directions provided until access is confirmed.</p>`:`<h3 class="airport-directions-heading">How to get here</h3><div class="airport-directions"><a class="airport-direction google" href="${esc(directions.google)}" target="_blank" rel="noopener noreferrer">Google Maps <span>↗</span></a><a class="airport-direction waze" href="${esc(directions.waze)}" target="_blank" rel="noopener noreferrer">Waze <span>↗</span></a></div>`}${a.directoryOnly?(a.size==='airstrip_candidate'?'':'<p class="airport-entry-note private-airfield-note">Contact the operator and obtain permission before travelling. Do not use reference coordinates as a road entrance. No passenger service is confirmed.</p>'):'<p class="airport-entry-note">Check the correct public or passenger entrance in your navigation app. Airport reference coordinates are not road entrances.</p><button type="button" class="primary wide" data-use-airport="from">Fly from here <span>→</span></button><button type="button" class="airport-secondary" data-use-airport="to">Fly to here</button>'}`;
   drawDetailMap(a);
  }
  function select(id,{focus=false,zoomTo=false}={}){
@@ -208,7 +237,11 @@ export function initAirportDirectory(root,airports,onUse){
  }
  function popupHtml(a){
   const d=airportDirections(a);
-  return `<div class="airport-popup"><strong>${esc(a.catalogueName)}</strong> <span class="airport-popup-code">${esc(a.iata||a.icao)}</span><br><small>${esc(sizeLabel(a))} · ${esc(regions[a.region]||'UK')} · ${esc(a.town||a.city)}</small>${a.size==="airstrip_candidate"?`<p class="private-airfield-note">Access unverified; consult the public source before visiting.</p>`:`<div class="airport-popup-links"><a href="${esc(d.google)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><a href="${esc(d.waze)}" target="_blank" rel="noopener noreferrer">Waze ↗</a></div>`}${a.directoryOnly?'<p class="private-airfield-note">Information only. Confirm access with the operator before visiting.</p>':'<div class="airport-popup-actions"><button type="button" class="primary" data-use-airport="from">Fly from here</button><button type="button" data-use-airport="to">Fly to here</button></div>'}</div>`;
+  if(a.directoryOnly){
+   const facts=referenceFacts(a,true);
+   return `<div class="airport-popup"><strong>${esc(a.catalogueName)}</strong>${a.icao!=='Not listed'?` <span class="airport-popup-code">${esc(a.icao)}</span>`:''}<br><small>${esc([a.operatorDetails?'Operator information available':sizeLabel(a),regions[a.region],a.town||a.city].filter(Boolean).join(' · '))}</small>${a.operatorDetails?.description?`<p>${esc(a.operatorDetails.description)}</p>`:''}${facts.length?`<dl class="airport-detail-facts">${facts.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`:'<p>No additional runway or operator facts published in the reference dataset.</p>'}<p>${referenceLinks(a)}</p>${a.size==='private_airstrip'?`<div class="airport-popup-links"><a href="${esc(d.google)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><a href="${esc(d.waze)}" target="_blank" rel="noopener noreferrer">Waze ↗</a></div>`:''}<p class="private-airfield-note">${esc(referenceNotice(a))}</p></div>`;
+  }
+  return `<div class="airport-popup"><strong>${esc(a.catalogueName)}</strong> <span class="airport-popup-code">${esc(a.iata||a.icao)}</span><br><small>${esc(sizeLabel(a))} · ${esc(regions[a.region]||'UK')} · ${esc(a.town||a.city)}</small><div class="airport-popup-links"><a href="${esc(d.google)}" target="_blank" rel="noopener noreferrer">Google Maps ↗</a><a href="${esc(d.waze)}" target="_blank" rel="noopener noreferrer">Waze ↗</a></div><div class="airport-popup-actions"><button type="button" class="primary" data-use-airport="from">Fly from here</button><button type="button" data-use-airport="to">Fly to here</button></div></div>`;
  }
  function updateMarkers(){
   if(!leafletActive)return;

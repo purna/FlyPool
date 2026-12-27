@@ -40,6 +40,16 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  $('#airportSize').value='private_airstrip';$('#airportSize').dispatchEvent(new dom.window.Event('change',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,11);
  $('[data-airport-id="PRIVATE-EGKL"].airport-list-item').click();assert.match($('#airportDetails').textContent,/Deanland/);assert.match($('#airportDetails').textContent,/permission before travelling/i);assert.equal($('#airportDetails [data-use-airport]'),null);
  $('#airportClear').click();
+ $('#airportSearch').value='Swanborough Farm';$('#airportSearch').dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+ assert.equal(document.querySelectorAll('.airport-list-item').length,1);
+ $('.airport-list-item').click();
+ assert.match($('#airportDetails').textContent,/Swanborough Aero Club Ltd/);
+ assert.match($('#airportDetails').textContent,/650 × 25 m/);
+ assert.match($('#airportDetails').textContent,/Prior permission required/);
+ assert.ok($('#airportDetails a[href="https://swanboroughaeroclub.co.uk/about"]'));
+ assert.equal($('#airportDetails .airport-directions'),null);
+ assert.equal($('#airportDetails [data-use-airport]'),null);
+ $('#airportClear').click();
  $('#airportSearch').value='Biggin Hill';$('#airportSearch').dispatchEvent(new dom.window.Event('input',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,1);
  $('.airport-list-item').click();assert.match($('#airportDetails').textContent,/Biggin Hill/);assert.ok($('.airport-direction.google').href.includes('google.com/maps/dir'));assert.ok($('.airport-direction.waze').href.includes('waze.com/ul'));
  $('[data-use-airport="from"]').click();assert.deepEqual(selection().from,['EGKB']);assert.equal($('#search').hidden,false);assert.match($('#fromChips').textContent,/Biggin Hill/);
