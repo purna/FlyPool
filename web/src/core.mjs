@@ -113,5 +113,10 @@ export function validateAircraftInterest(input,today='0000-00-00') {
   maxRangeKm=Math.round(maxRangeKm);
  }
  const preferredDestination=input.preferredDestination||null;if(preferredDestination&&!airports.some(a=>a.id===preferredDestination))throw Error('Choose a valid preferred destination.');
- return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,serviceAirports,maxDistanceKm,maxRangeKm,status:'pending_verification'};
+ // Optional ground facilities offered to visiting pilots (private strips/aerodromes).
+ const bool=v=>v===true;
+ const refuelling=typeof input.refuelling==='string'?input.refuelling:'';
+ if(!['','Avgas','Jet A-1','Avgas and Jet A-1','Mogas'].includes(refuelling))throw Error('Check the refuelling option.');
+ const groundNotes=typeof input.groundNotes==='string'?input.groundNotes.trim().slice(0,200):'';
+ return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,serviceAirports,maxDistanceKm,maxRangeKm,overnightParking:bool(input.overnightParking),hangarage:bool(input.hangarage),toilets:bool(input.toilets),ppr:bool(input.ppr),refuelling,groundNotes,status:'pending_verification'};
 }

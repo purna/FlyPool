@@ -59,7 +59,7 @@ No public user registration can self-approve an aircraft. Any real inventory nee
 Guest email is self-reported and unverified. Optional guest-account linking supports durable identity when Firebase is configured. A different sign-in identity cannot automatically access a previous guest's records. A support-based withdrawal path must be created.
 
 ### Aircraft owner / operator
-1. Register aircraft registration mark, type, declared passenger capacity (1–12), home/current airport, availability range, allowed weekdays/windows, optional target destination and contact/permission.
+1. Register aircraft registration mark, type, declared passenger capacity (1–12), home/current airport, availability range, allowed weekdays/windows, optional target destination, optional ground facilities (overnight stay, hangarage, toilets, PPR, refuelling, free-text notes) and contact/permission.
 2. Enter operator name/AOC details if applicable.
 3. Update or withdraw the private lead; all registrations remain pending verification.
 4. View compatible anonymous route demand for their own aircraft only. A compatible result is not a flight offer or live availability.
@@ -108,7 +108,7 @@ Firestore collections in the existing prototype:
 | Collection | Intended data / access |
 |---|---|
 | interests/{uid_requestId} | Route/date/windows (single leg, or one leg per selected origin/destination pair when several airports are chosen), travellers, self-reported email, permission, status, timestamps; owner-private. |
-| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, optional maxRangeKm (50–2000 km, filters matched routes by great-circle leg distance), availability, permission, verification status; owner-private. |
+| aircraftInterests/{uid_registration} | Declared registration/model/seats, airports, optional maxRangeKm (50–2000 km, filters matched routes by great-circle leg distance), optional ground facilities (overnightParking, hangarage, toilets, ppr, refuelling enum, groundNotes ≤200 chars), availability, permission, verification status; owner-private. |
 | flights/{route_date_window} | Future verified offers only; authenticated read, server/admin writes. Empty by design. |
 | bookings/{uid_requestId} | Future reservations, selected legs, fare and payment metadata; owner-private. |
 | identities/{uid} | Future verification status and provider references; server-only. |
@@ -296,3 +296,25 @@ When a decision changes, update this file and record date, decision, reason and 
 - Website: static SVG and raster icons plus ICO, Apple touch icon, web manifest, Open Graph and Twitter card metadata; configure the final HTTPS URL via `FLYPOOL_PUBLIC_URL`. This does not establish a live site or an offline-installable PWA.
 - Verified: 12 existing automated tests passed; Vite production build, configured absolute metadata and local build passed. Ads visually inspected as raster outputs. Interactive browser visual QA and public crawler/preview checks remain unverified because the browser executable and public domain are unavailable.
 - Launch dependencies remain unchanged: brand/domain clearance, configured staging, consent/privacy review, verified participants and regulatory gates. No uploads to social networks, paid campaign, or public deployment.
+
+## Airfield directory research phase (progressive, 904 airstrip records)
+
+- Goal: progressively enrich every directory record with operator-published information —
+  operator name, published address and passenger entrance, contact email/phone, published
+  access restrictions for visiting powered aircraft, facilities (overnight parking, hangarage,
+  toilets), fuel, landing fees and opening arrangements, flying clubs and based aircraft,
+  nearby transport/accommodation — WITHOUT marking unconfirmed sites as approved for
+  passenger journeys.
+- Data lives in `web/src/airstrip-operator-details.mjs` (one curated entry per airfield, keyed
+  by airstrip-candidate id `OA-*` or CAA catalog id). Runway/elevation reference data is the
+  generated snapshot in `web/src/airstrip-details-data.mjs` (OurAirports + runways sources).
+- Rules: record only what the operator publishes; every entry carries `operatorWebsite`
+  and/or `additionalSource` plus `checkedDate`; absent fields mean *not yet researched*, never
+  *not offered*; historical OurAirports data is labelled "historical reference" and rendered
+  separately from operator-published facts; every researched airfield detail panel states that
+  no passenger service is confirmed and FlyPool availability is informational only.
+- Researched so far (checked 2026-12-27): Swanborough Farm (OA-320853), Turweston (OA-2396),
+  North Weald (OA-2478), Sywell (OA-29109), Popham (OA-29147), Compton Abbas (EGHA), Sleap (EGCV).
+  Remaining records are shown with an explicit "operator research not yet carried out" notice.
+- Directory search matches operator names and published addresses; Google Maps and Waze links
+  appear for researched visitor destinations where appropriate.
