@@ -134,7 +134,7 @@ export function initAirportDirectory(root,airports,onUse){
   if(!byId.has(id))return;
   selected=id;
   if(leafletActive){for(const [mid,m] of markerById){const a=byId.get(mid);m.setStyle(mid===selected?{radius:a.size==='large_airport'?8.5:a.size==='medium_airport'?7:6,weight:2.5,fillColor:'#5fd6a4'}:{radius:a.size==='large_airport'?6.5:a.size==='medium_airport'?5:4,weight:1.5,fillColor:a.size==='airstrip_candidate'?'#94a3b8':a.directoryOnly?'#c49af5':a.size==='small_airport'?'#7fd6a8':a.size==='large_airport'?'#f4c76f':'#8fd0e8'});}
-   if(zoomTo)revealOnMap(true);else{const m=markerById.get(selected);if(m)m.openPopup(m.getPopup(),[byId.get(selected).lat,byId.get(selected).lon],{animate:false});}
+   if(zoomTo)revealOnMap(true);else{/* Leaflet opens the marker's popup itself on click. */}
   }else if(zoomTo&&located(byId.get(id))){center=project(byId.get(id).lon,byId.get(id).lat);zoom=Math.max(2,zoom);}
   drawMap();drawList();drawDetails();
   if(focus)$('#airportDetails h2')?.scrollIntoView?.({block:'nearest',behavior:'auto'});
@@ -219,6 +219,8 @@ export function initAirportDirectory(root,airports,onUse){
    for(const a of data.filter(located)){
     const marker=L.circleMarker([a.lat,a.lon],{radius:a.size==='large_airport'?6.5:a.size==='medium_airport'?5:4,color:'#1d5c50',weight:1.5,fillColor:a.size==='airstrip_candidate'?'#94a3b8':a.directoryOnly?'#c49af5':a.size==='small_airport'?'#7fd6a8':a.size==='large_airport'?'#f4c76f':'#8fd0e8',fillOpacity:.92}).addTo(leafletMap);
     marker.bindPopup(()=>popupHtml(a),{maxWidth:260});
+    // Tag the popup so its action buttons know which airport they belong to.
+    marker.getPopup()._airportId=a.id;
     marker.on('click',()=>{select(a.id);});
     markerById.set(a.id,marker);
    }

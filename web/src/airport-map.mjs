@@ -286,8 +286,17 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
     if(j&&j.status===200&&j.result)out={lat:j.result.latitude,lon:j.result.longitude,label:j.result.outcode};
    }
    if(!out){
-    const j=await(await fetch(`https://api.postcodes.io/places?q=${encodeURIComponent(norm)}&limit=1`)).json();
-    if(j&&j.status===200&&Array.isArray(j.result)&&j.result.length){const p=j.result[0];out={lat:p.latitude,lon:p.longitude,label:p.name_1||p.name1||p.parish||'match'};}
+    const j=await(await fetch(`https://api.postcodes.io/places?q=${encodeURIComponent(norm)}&limit=10`)).json();
+    if(j&&j.status===200&&Array.isArray(j.result)&&j.result.length){
+     // Several places share a name (a minor "Brighton" hamlet sits near Newquay).
+     // Keep exact-name matches in the API's relevance order, but prefer
+     // City/Town-classified results when any exist.
+     const lower=norm.toLowerCase();
+     const exact=j.result.filter(p=>(p.name_1||'').toLowerCase()===lower);
+     const major=exact.filter(p=>['city','town'].includes((p.local_type||'').toLowerCase()));
+     const p=major[0]||exact[0]||j.result[0];
+     out={lat:p.latitude,lon:p.longitude,label:p.name_1||p.name1||p.parish||'match'};
+    }
    }
   }catch{}
   searchCache.set(norm,out);
