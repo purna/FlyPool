@@ -49,7 +49,6 @@ Use the latest interest-only project archive and the expanded research archive t
 After extraction, the prototype root contains:
 
 ```text
-skypool/
   LAUNCH.md              # Phase 1-specific deployment guidance
   README.md              # Existing technical setup and adapter notes
   web/                   # Vite web client
@@ -66,10 +65,9 @@ Keep this project-level README and SOURCE_OF_TRUTH.md alongside the extracted pr
 
 ## Run the web prototype
 
-Install Node.js 22+ and npm, extract the latest prototype, then:
+Install Node.js 22+ and npm, extract the latest prototype, then run from the project root:
 
 ```bash
-cd skypool
 npm --prefix web ci
 npm --prefix web run dev
 ```
@@ -79,7 +77,7 @@ Open the local Vite URL. Local-mode requests are stored in browser localStorage,
 A previously built web preview is also included:
 
 ```bash
-cd skypool/web/dist
+cd web/dist
 python3 -m http.server 8080
 ```
 
@@ -87,10 +85,9 @@ Open http://localhost:8080.
 
 ## Run the Flutter prototype
 
-Install Flutter (3.32+ recommended) and the Android/iOS toolchain, then:
+Install Flutter (3.32+ recommended) and the Android/iOS toolchain, then run from the project root:
 
 ```bash
-cd skypool
 flutter doctor
 bash scripts/bootstrap-flutter.sh
 cd flutter
@@ -102,7 +99,7 @@ The bootstrap generates native host scaffolding while retaining the Dart code. L
 
 ## Firebase setup
 
-Use a separate staging project before production. Configure Firebase Auth (anonymous and email/password), Firestore and the client environment settings; follow `skypool/LAUNCH.md`.
+Use a separate staging project before production. Configure Firebase Auth (anonymous and email/password), Firestore and the client environment settings; follow `LAUNCH.md`.
 
 **Do not deploy booking, identity or payment endpoints in Phase 1.** Keep `LAUNCH_MODE=interest` and deploy only the six interest-related callables and Firestore rules. Do not place secrets or service account keys in web/Flutter code, commit them to Git, or include them in chat. No live Firebase project has been configured or deployed.
 
@@ -130,7 +127,6 @@ The next research priority is to obtain the ORR 2025–26 rail origin–destinat
 ## Test and build
 
 ```bash
-cd skypool
 npm --prefix functions ci
 npm --prefix web ci
 node --test test/pooling.test.mjs web/src/ui.test.mjs

@@ -22,7 +22,6 @@ Aircraft owners register their aircraft, declared capacity, current/home airport
 ## Run locally
 
 ```bash
-cd skypool
 npm --prefix web ci
 npm --prefix web run dev
 ```

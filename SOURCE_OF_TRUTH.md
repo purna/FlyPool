@@ -246,7 +246,7 @@ Provider references recorded in prototype: [Stripe Identity](https://stripe.com/
 | Flutter native, Firebase emulator/staging, physical devices | Outstanding |
 | Public website, emails, actual passenger/aircraft registrations | None published/sent/confirmed |
 
-Evidence locations: skypool/LAUNCH.md, skypool/test/test-results.txt, skypool/firestore.rules, skypool/functions/index.mjs, skypool/data/SOURCES.md, flypool-expanded/flypool-outreach.sqlite. Earlier technical README records 11 tests; the later test-results.txt and LAUNCH.md record 12 and take precedence. No fresh full software test run was performed for this document update.
+Evidence locations: LAUNCH.md, test/test-results.txt, firestore.rules, functions/index.mjs, data/SOURCES.md, flypool-expanded/flypool-outreach.sqlite. Earlier technical README records 11 tests; the later test-results.txt and LAUNCH.md record 12 and take precedence. No fresh full software test run was performed for this document update.
 
 ## 11. Roadmap and acceptance criteria
 

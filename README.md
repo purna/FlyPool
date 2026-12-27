@@ -6,10 +6,9 @@ Flutter (Dart) for Android/iOS, Vite for desktop/mobile web, and a common Fireba
 
 ## Quick start — web
 
-Node.js 22+ recommended. Extract the project, then:
+Node.js 22+ recommended. Run from the project root:
 
 ```bash
-cd skypool
 npm --prefix web ci
 npm --prefix web run dev
 ```
@@ -19,7 +18,7 @@ Open the local URL printed by Vite. The default is a local preview, with real CA
 A prebuilt local preview is included in `web/dist`. To view it without installing npm dependencies:
 
 ```bash
-cd skypool/web/dist
+cd web/dist
 python3 -m http.server 8080
 # open http://localhost:8080 in a browser
 ```
@@ -28,10 +27,9 @@ Rebuild with `npm --prefix web run build`.
 
 ## Quick start — Flutter
 
-Install Flutter 3.32+ with Android Studio and/or Xcode, then run:
+Install Flutter 3.32+ with Android Studio and/or Xcode, then run from the project root:
 
 ```bash
-cd skypool
 flutter doctor
 bash scripts/bootstrap-flutter.sh
 cd flutter
