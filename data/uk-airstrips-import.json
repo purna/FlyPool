@@ -1,0 +1,21 @@
+{
+  "source": "https://davidmegginson.github.io/ourairports-data/airports.csv",
+  "source_sha256": "ed64faa610eb4897fc6f0a2cd4b825221d78147a727b8c71f0d3c784132e9024",
+  "imported_at_utc": "2026-12-27T00:08:32.644008+00:00",
+  "documented": 11,
+  "unverified_candidates": 893,
+  "coverage": {
+    "GB source records": 1616,
+    "not small/medium fixed-wing": 583,
+    "existing ICAO": 64,
+    "scheduled service": 36,
+    "explicit military name": 37,
+    "duplicate name and location": 3
+  },
+  "by_region": {
+    "GB-ENG": 746,
+    "GB-SCT": 97,
+    "GB-WLS": 33,
+    "GB-NIR": 28
+  }
+}
