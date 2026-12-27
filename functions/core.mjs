@@ -3,11 +3,19 @@ export const CAPACITY=12;
 export const flightId = ({from,to,date,slot}) => [from,to,date,slot].join('_');
 export function validateLeg(leg,today='0000-00-00') {
  if(!leg || !airports.some(a=>a.id===leg.from) || !airports.some(a=>a.id===leg.to) || leg.from===leg.to) throw Error('Choose two different airports.');
- if(typeof leg.date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(leg.date)) throw Error('Choose a valid future date.');
- const date=new Date(leg.date+'T00:00:00Z');
- if(isNaN(date.getTime())||date.toISOString().slice(0,10)!==leg.date||leg.date<today) throw Error('Choose a valid future date.');
+ const rawFrom=leg.date??leg.dateFrom;
+ if(typeof rawFrom!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(rawFrom)) throw Error('Choose a valid future date.');
+ const date=new Date(rawFrom+'T00:00:00Z');
+ if(isNaN(date.getTime())||date.toISOString().slice(0,10)!==rawFrom||rawFrom<today) throw Error('Choose a valid future date.');
+ let dateTo=leg.dateTo??null;
+ if(dateTo===undefined||dateTo===null||dateTo==='')dateTo=rawFrom;
+ if(typeof dateTo!=='string'||!/^[123]\d{3}-\d{2}-\d{2}$/.test(dateTo)) throw Error('Choose a valid latest date.');
+ const toDate=new Date(dateTo+'T00:00:00Z');
+ if(isNaN(toDate.getTime())||toDate.toISOString().slice(0,10)!==dateTo) throw Error('Choose a valid latest date.');
+ if(dateTo<rawFrom) throw Error('The latest date must be on or after the earliest date.');
+ if(dateTo>rawFrom&&(toDate-date)>13*864e5) throw Error('Keep each date range within two weeks.');
  if(!Number.isInteger(leg.slot)||leg.slot<0||leg.slot>=slots.length) throw Error('Choose a flight window.');
- return {from:leg.from,to:leg.to,date:leg.date,slot:leg.slot};
+ return {from:leg.from,to:leg.to,date:rawFrom,dateFrom:rawFrom,dateTo,slot:leg.slot};
 }
 export function validateRequest(input,today) {
  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>4) throw Error('Choose 1–4 passengers.');
@@ -121,10 +129,35 @@ export function validateAircraftInterest(input,today='0000-00-00') {
   for(const id of preferredDestinations)if(!airports.some(a=>a.id===id))throw Error('Choose valid preferred destinations.');
   preferredDestinations.sort();
  }
- // Optional ground facilities offered to visiting pilots (private strips/aerodromes).
+ return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestinations,serviceAirports,maxDistanceKm,maxRangeKm,status:'pending_verification'};
+}
+// Airstrip/aerodrome registration is separate from aircraft registration: it describes
+// a landing site and what it offers visiting pilots, never an aircraft or a flight.
+export function validateAirstripInterest(input,today='0000-00-00') {
+ if(!input)throw Error('Complete the airstrip form.');
+ const airstripName=typeof input.airstripName==='string'?input.airstripName.trim():'';
+ if(airstripName.length<3||airstripName.length>120)throw Error('Name the airstrip or aerodrome.');
+ let airstripId=null;
+ if(input.airstripId!==undefined&&input.airstripId!==null&&input.airstripId!==''){
+  if(!airports.some(a=>a.id===input.airstripId))throw Error('Choose a listed airstrip or pick “not listed”.');
+  airstripId=input.airstripId;
+ }
+ const text=(key,max,required=true)=>{
+  const value=typeof input[key]==='string'?input[key].trim():'';
+  if((required&&!value)||value.length>max)throw Error('Check '+key+'.');
+  return value;
+ };
+ const operatorName=text('operatorName',100),email=text('email',160);
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))throw Error('Enter a contact email.');
+ const phone=text('phone',40,false);
+ const website=text('website',200,false);
+ if(website&&!/^https?:\/\/[^\s]+$/i.test(website))throw Error('The website address must start with http:// or https://.');
+ const location=text('location',160,false);
  const bool=v=>v===true;
  const refuelling=typeof input.refuelling==='string'?input.refuelling:'';
  if(!['','Avgas','Jet A-1','Avgas and Jet A-1','Mogas'].includes(refuelling))throw Error('Check the refuelling option.');
- const groundNotes=typeof input.groundNotes==='string'?input.groundNotes.trim().slice(0,200):'';
- return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestinations,serviceAirports,maxDistanceKm,maxRangeKm,overnightParking:bool(input.overnightParking),hangarage:bool(input.hangarage),toilets:bool(input.toilets),ppr:bool(input.ppr),refuelling,groundNotes,status:'pending_verification'};
+ const surface=typeof input.surface==='string'?input.surface:'';
+ if(!['','Grass','Gravel','Asphalt or concrete','Tarmac or sealed','Sand','Water'].includes(surface))throw Error('Check the runway surface option.');
+ if(input.contactConsent!==true)throw Error('Consent to contact about your airstrip is required.');
+ return {airstripName,airstripId,operatorName,email,phone,website,location,ppr:bool(input.ppr),overnightParking:bool(input.overnightParking),hangarage:bool(input.hangarage),toilets:bool(input.toilets),refuelling,landingFees:typeof input.landingFees==='string'?input.landingFees.trim().slice(0,120):'',accessNotes:typeof input.accessNotes==='string'?input.accessNotes.trim().slice(0,200):'',contactConsent:true,status:'pending_verification'};
 }

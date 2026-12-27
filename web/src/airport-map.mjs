@@ -191,6 +191,23 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  container.querySelector('[data-act="pan-right"]').onclick=()=>panBy([-0.3*mapWidth,0]);
  // Hover tooltip: richer details for the airport under the pointer.
  const tip=container.querySelector('.picker-tip');
+ // Static 3×2 OpenStreetMap tile mosaic for the hover tooltip: shows the airport's
+ // surroundings (towns, roads) without spinning up a Leaflet instance per hover.
+ const TILE=80,HOVER_Z=11;
+ const hoverMap=p=>{
+  const n=2**HOVER_Z,cols=3,rows=2;
+  const xf=(p.lon+180)/360*n;
+  const latR=p.lat*Math.PI/180;
+  const yf=(1-Math.log(Math.tan(latR)+1/Math.cos(latR))/Math.PI)/2*n;
+  const x0=Math.floor(xf)-1,y0=Math.floor(yf)-1;
+  let imgs='';
+  for(let dy=0;dy<rows;dy++)for(let dx=0;dx<cols;dx++){
+   const x=((x0+dx)%n+n)%n,y=Math.min(Math.max(y0+dy,0),n-1);
+   imgs+=`<img src="https://tile.openstreetmap.org/${HOVER_Z}/${x}/${y}.png" alt="" loading="lazy" draggable="false">`;
+  }
+  const mx=((xf-x0)*TILE).toFixed(1),my=((yf-y0)*TILE).toFixed(1);
+  return `<div class="picker-tip-map" aria-hidden="true">${imgs}<span class="picker-tip-marker" style="left:${mx}px;top:${my}px"></span>${p.city?`<span class="picker-tip-near">Near ${escape(p.city)}</span>`:''}<span class="picker-tip-attrib">© OpenStreetMap</span></div>`;
+ };
  const kmText=p=>{let ref=null,refLabel='';if(state.userPos){ref=state.userPos;refLabel='from you';}else if(state.searchPos){ref=state.searchPos;refLabel=`from ${state.searchLabel||'your search'}`;}
   return ref?` · ${Math.round(haversineKm(ref,{lat:p.lat,lon:p.lon}))} km ${refLabel}`:'';};
  canvas.addEventListener('pointerover',e=>{
@@ -199,7 +216,7 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
   const p=airports.find(a=>a.id===dot.dataset.id);if(!p)return;
   const isSel=selected().includes(p.id);
   const bits=[p.icao&&p.icao!==p.id?p.icao:p.id,p.size&&p.size!=='small_airport'?p.size.replace(/_/g,' '):null].filter(Boolean);
-  tip.innerHTML=`<strong>${escape(p.name||p.city)}</strong><span>${escape(bits.join(' · '))}${kmText(p)}</span><em>${p.scheduled?'Scheduled airline service listed':'No scheduled airline service'} · tap to ${isSel?'remove from':'add to'} selection</em>`;
+  tip.innerHTML=`<strong>${escape(p.name||p.city)}</strong><span>${escape(bits.join(' · '))}${kmText(p)}</span><em>${p.scheduled?'Scheduled airline service listed':'No scheduled airline service'} · tap to ${isSel?'remove from':'add to'} selection</em>${hoverMap(p)}`;
   tip.hidden=false;
  });
  canvas.addEventListener('pointermove',e=>{

@@ -29,9 +29,16 @@ export function aggregateDemand(interests,now='0000-00-00'){
   const legList=v=>Array.isArray(v)?v:v?[v]:[];
   const legs=[...legList(i.outbound),...legList(i.inbound)];
   for(const l of legs){
-   if(l.date<now)continue;
-   const key=[i.contactEmail.trim().toLowerCase(),l.from,l.to,l.date].join('|'),old=unique.get(key);
-   const ms=timestamp(i.createdAt)||0;if(!old||ms>=old.ms)unique.set(key,{l,passengers:i.passengers,ms});
+   // Date ranges (dateFrom..dateTo, legacy single date) contribute to each covered day.
+   const dFrom=l.dateFrom??l.date,dTo=l.dateTo??l.dateFrom??l.date;
+   const span=Math.min(Math.max(0,Math.round((Date.parse(dTo)-Date.parse(dFrom))/864e5)),13);
+   for(let k=0;k<=span;k++){
+    const d=new Date(Date.parse(dFrom+'T00:00:00Z')+k*864e5).toISOString().slice(0,10);
+    if(d<now)continue;
+    const day={...l,date:d};
+    const key=[i.contactEmail.trim().toLowerCase(),l.from,l.to,d].join('|'),old=unique.get(key);
+    const ms=timestamp(i.createdAt)||0;if(!old||ms>=old.ms)unique.set(key,{l:day,passengers:i.passengers,ms});
+   }
   }
  }
  const groups=new Map();

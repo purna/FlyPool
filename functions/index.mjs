@@ -6,7 +6,7 @@ import {requireSandboxKey,validatePayableBooking,checkoutKey,verifyCheckout,chec
 import {defineSecret,defineString} from 'firebase-functions/params';
 import {requireVerifiedAccount,identityResult,retrieveSession,newSession} from './identity.mjs';
 import {validatePassengerInterest,aggregateDemand,matchAircraft,rankCorridors} from './demand.mjs';
-import {validateRequest,validateInterest,validateAircraftInterest,validateContact,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
+import {validateRequest,validateInterest,validateAircraftInterest,validateAirstripInterest,validateContact,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
 initializeApp();
 const db=getFirestore(), region='europe-west2';
 const stripeKey=defineSecret('STRIPE_IDENTITY_SECRET');
@@ -85,6 +85,24 @@ export const registerAircraftInterest=onCall({region},async request=>{
   tx.set(ref,{...aircraft,uid,status:'pending_verification',locationReportedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),...(existing.exists?{}:{createdAt:FieldValue.serverTimestamp()})},{merge:true});
  });
  return {id,status:'pending_verification'};
+});
+
+// Airstrip/aerodrome registration — separate from aircraft registration. Describes a
+// landing site and its published facilities; never creates flights or offers.
+export const registerAirstripInterest=onCall({region},async request=>{
+ const uid=auth(request);let strip;
+ try{strip=validateAirstripInterest(request.data,todayUK());}catch(e){throw new HttpsError('invalid-argument',e.message);}
+ const id=uid+'_'+crypto.randomUUID(),ref=db.collection('airstripInterests').doc(id);
+ await ref.set({...strip,uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+ return {id,status:'pending_verification'};
+});
+
+export const withdrawAirstripInterest=onCall({region},async request=>{
+ const uid=auth(request),id=request.data?.id;
+ if(typeof id!=='string'||!id.startsWith(uid+'_')||! /^[A-Za-z0-9_-]+$/.test(id)||id.length>220)throw new HttpsError('invalid-argument','Invalid registration.');
+ const ref=db.collection('airstripInterests').doc(id),snap=await ref.get();
+ if(!snap.exists||snap.data().uid!==uid)throw new HttpsError('permission-denied','Registration not found.');
+ await ref.delete();return {status:'withdrawn'};
 });
 
 export const identityStatus=onCall({region,secrets:[stripeKey]},async request=>{
@@ -209,6 +227,19 @@ export const withdrawAircraftInterest=onCall({region},async request=>{
  const ref=db.collection('aircraftInterests').doc(id),snap=await ref.get();
  if(!snap.exists||snap.data().uid!==uid)throw new HttpsError('permission-denied','Registration not found.');
  await ref.delete();return {status:'withdrawn'};
+});
+// Admin inbox: read contact messages inside the app and mark them handled.
+export const listContactMessages=onCall({region},async request=>{
+ requireVerifiedAccount(request.auth);if(request.auth.token.admin!==true)throw new HttpsError('permission-denied','SkyPool administrator access required.');
+ const ss=await db.collection('messages').orderBy('createdAt','desc').limit(200).get();
+ return {messages:ss.docs.map(d=>({message:d.data().message,subject:d.data().subject,name:d.data().name,email:d.data().email,status:d.data().status,createdAt:d.data().createdAt,id:d.id}))};
+});
+export const markContactMessage=onCall({region},async request=>{
+ requireVerifiedAccount(request.auth);if(request.auth.token.admin!==true)throw new HttpsError('permission-denied','SkyPool administrator access required.');
+ const id=request.data?.id,read=request.data?.read!==false;
+ if(typeof id!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(id))throw new HttpsError('invalid-argument','Invalid message.');
+ await db.collection('messages').doc(id).set({status:read?'read':'new',updatedAt:FieldValue.serverTimestamp()},{merge:true});
+ return {status:'ok'};
 });
 // Public contact form. Sign-in optional; messages are owner-private (admin-only reads).
 export const registerContact=onCall({region},async request=>{
