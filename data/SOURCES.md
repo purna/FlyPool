@@ -28,3 +28,9 @@ Payment service sources:
 - Stripe Checkout fulfillment: https://docs.stripe.com/checkout/fulfillment
 - Stripe Connect marketplace payment routes: https://docs.stripe.com/connect/charges
 - Stripe authorization windows: https://docs.stripe.com/payments/place-a-hold-on-a-payment-method
+
+## Airstrip enrichment (27 December 2026)
+
+The existing 904-record additional directory remains the source of record IDs and permissions. Run `python3 scripts/enrich-uk-airstrips.py` from the project root after each base directory import (or provide `--airports` and `--runways` with local CSV paths). The generated `web/src/airstrip-details-data.mjs` contains a record for each stable ID, source hashes and coverage. Official documentation: https://ourairports.com/data/ and https://ourairports.com/help/data-dictionary.html. Matches use stable source ID with coordinate/region checks, or unique ICAO/name plus proximity for previously documented airfields. Missing values remain missing. Published runway entries are reference information, not a current operating status or safe landing assessment. No new permission, commercial approval or booking eligibility is inferred.
+
+Operator research is maintained independently in `web/src/airstrip-operator-details.mjs`. Swanborough sources: https://swanboroughaeroclub.co.uk/about and https://www.ifordestate.com/airstrip.php (checked 27 December 2026). Published access policy does not grant permission. The uploader stores these two datasets inside each Firestore airstrip's importer-owned directory map, preserving independent admin fields.
