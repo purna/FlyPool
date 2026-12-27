@@ -47,9 +47,13 @@ export async function main(){
  }catch(e){if(e.code==='ENOENT')throw new Error('Full dataset missing. Run python3 scripts/import-uk-airstrips.py from the project root first.');throw e;}
  const valid=validateImport(records,meta);
  requireCondition(airstripDetailsMetadata.directorySourceSha256===meta.source_sha256&&airstripDetailsMetadata.recordCount===valid.length&&Object.keys(airstripDetails).length===valid.length&&valid.every(r=>Object.hasOwn(airstripDetails,r.id)),'Reference details missing or stale. Rerun scripts/enrich-uk-airstrips.py after refreshing the base directory.');
+ const ids=new Set(valid.map(r=>r.id));
+ const researchEntries=Object.entries(airstripOperatorDetails);
+ requireCondition(researchEntries.every(([id,r])=>ids.has(id)&&['operator','based-organisation','historical-reference'].includes(r.sourceType)&&typeof r.description==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(r.checkedDate)&&[r.operatorWebsite,r.referenceWebsite].some(url=>typeof url==='string'&&url.startsWith('https://'))),'Research records must reference known IDs and published sources.');
+ const researchCoverage=Object.fromEntries(['operator','based-organisation','historical-reference'].map(type=>[type,researchEntries.filter(([,r])=>r.sourceType===type).length]));
  const enriched=valid.map(r=>({...r,referenceDetails:airstripDetails[r.id],operatorDetails:airstripOperatorDetails[r.id]??null}));
  const hash=createHash('sha256').update(JSON.stringify(enriched)).digest('hex');
- console.log(JSON.stringify({mode:flags.has('--apply')?'APPLY':'DRY RUN',project:PROJECT,collection:COLLECTION,documents:valid.length,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,digest:hash},null,2));
+ console.log(JSON.stringify({mode:flags.has('--apply')?'APPLY':'DRY RUN',project:PROJECT,collection:COLLECTION,documents:valid.length,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,researchCoverage,digest:hash},null,2));
  if(!flags.has('--apply')){console.log('No database changes made. Rerun with --apply to upload.');return;}
  requireCondition(!process.env.FIRESTORE_EMULATOR_HOST,'FIRESTORE_EMULATOR_HOST is set; unset it before running the production import.');
  const {initializeApp,applicationDefault,deleteApp}=await import('firebase-admin/app');
@@ -74,7 +78,7 @@ export async function main(){
    for(const doc of docs)if(doc.exists&&doc.get('sourceDigest')===hash)count++;
   }
   requireCondition(count===valid.length,'Read-back count mismatch; rerun the same import to repair');
-  await db.collection('airstripImports').doc(hash).set({source:meta.source,sourceSha256:meta.source_sha256,documentCount:count,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,completedAt:FieldValue.serverTimestamp()},{merge:true});
+  await db.collection('airstripImports').doc(hash).set({source:meta.source,sourceSha256:meta.source_sha256,documentCount:count,documented:meta.documented,unverified:meta.unverified_candidates,byRegion:meta.by_region,referenceCoverage:airstripDetailsMetadata,researchCoverage,completedAt:FieldValue.serverTimestamp()},{merge:true});
   console.log('Verified '+count+' Firestore documents in '+PROJECT+'/'+COLLECTION+'.');
  }finally{await deleteApp(app);}
 }
