@@ -443,6 +443,63 @@ export const airstripOperatorDetails = {
   operatorWebsite:'https://www.shropshireaeroclub.com/landingfee',
   additionalSource:'https://www.aurora.nats.co.uk/htmlAIP/Publications/2026-01-22-AIRAC/html/eAIP/EG-AD-2.EGCV-en-GB.html',
   checkedDate:'2026-12-27'
- }
+ },
 
+ 'OA-29679': {
+  operator:'Bagby Airfield (Bagby Thirsk)',
+  address:'Bagby Airfield, Bagby, Thirsk, North Yorkshire, YO7 2PH',
+  publishedAccess:'PPR required for all non-resident aircraft at all times (planning-related); the airfield operates under strict planning conditions — movement limits per day/week/month/year, noise-certificate thresholds for all aircraft, visitor hours narrower than based-aircraft hours, weekend/public-holiday helicopter restrictions, and limits on circuits and touch-and-goes. Check the planning-constraints page before every visit.',
+  publishedFuel:'Avgas 100LL, Jet A-1 and UL91 via automated credit-card self-service (operator fuel page; prices shown there date from 2021 — confirm current rates)',
+  contactPhone:'01845 597385 · mobile 07484 540176',
+  contactEmail:'operations@bagbyairfield.com',
+  operatorWebsite:'https://bagby.aero/contact-us',
+  additionalSource:'https://bagby.aero/planning-constraints',
+  checkedDate:'2026-12-27'
+ },
+ 'OA-29186': {
+  operator:'Beccles Aerodrome',
+  address:'Beccles Aerodrome, Brock Road, Ellough, Beccles, Suffolk, NR34 7PJ',
+  publishedAccess:'PPR required — book via the online form or phone; Beccles Radio 120.38 contacted ~10 min out; downwind joins preferred; non-radio aircraft only by special arrangement; parachuting drop zone — observe the five-minute rule; grass apron may be unavailable to heavier aircraft in prolonged wet weather',
+  publishedFees:'£12.50 microlight/paramotor/gyro/fixed-wing · £20 helicopter · commercial movements higher (per the airfield fee listing); PPR gets 10% off at the on-site café; pay at the Virage Helicopter Academy office on arrival',
+  publishedFacilities:'Hard runway with grass extension; hangarage available (per published airfield data); flight training on site (aeroplane, helicopter, gyroplane, microlight)',
+  contactPhone:'07795 950106 · 447920067285',
+  operatorWebsite:'https://www.becclesaerodrome.co.uk/ppr',
+  additionalSource:'https://airfieldfees.co.uk/airfields/beccles/',
+  checkedDate:'2026-12-27'
+ },
+ 'OA-2439': {
+  operator:'Carlisle Lake District Airport',
+  address:'The Terminal, Aviation Way, Carlisle, Cumbria, CA6 4NZ',
+  publishedAccess:'PPR mandatory for all aircraft and visitors — online PPR form, acknowledged and confirmed by operations; designated customs and excise airport (customs by arrangement); no commercial passenger flights',
+  publishedFuel:'Avgas 100LL, Jet A-1 and F-34 available on request (prices not published — confirm with operations)',
+  publishedOpening:'Open daily 09:00–17:00 local; landings outside these hours by arrangement',
+  publishedFacilities:'Limited hangar space for visiting aircraft (prior arrangement only, per published AIP data); maintenance organisation on site; GA lounge and café in the terminal',
+  contactPhone:'01228 573641',
+  contactEmail:'operations@carlisleairport.co.uk',
+  operatorWebsite:'https://carlisleairport.co.uk/ppr-form/',
+  additionalSource:'https://www.aurora.nats.co.uk/htmlAIP/Publications/2023-12-28-AIRAC/html/eAIP/EG-AD-2.EGNC-en-GB.html',
+  checkedDate:'2026-12-27'
+ },
+ 'OA-307576': {
+  operator:'Hinton-in-the-Hedges Airfield (Hinton Skydiving Centre)',
+  publishedAccess:'PPR via the online form — permission considered granted once submitted; unlicensed airfield (unlicensed rules apply); Hinton Traffic 119.45 is a traffic-only frequency (blind calls, no reply expected); strictly no overhead or crosswind joins; no circuit training; very busy with parachuting from 12,000 ft and gliding; visitors asked to delay or seek advice if unfamiliar with the airspace; conditions can be checked by phone but the centre cannot give definitive permission advice',
+  publishedRunway:'Asphalt 06/24 · 700 × 18 m for visiting aircraft; two further hard runways not suitable for landing or take-off',
+  contactPhone:'01295 811235 · conditions 01295 812 300',
+  contactEmail:'info@hintonairfield.co.uk',
+  operatorWebsite:'https://www.holdcroftaviation.co.uk/ppr',
+  additionalSource:'https://www.hintonairfield.co.uk/',
+  checkedDate:'2026-12-27'
+ },
+ 'OA-307401': {
+  operator:'GS Aviation (Europe) Ltd (Clench Common Airfield)',
+  address:'Clench Common Airfield, Marlborough, Wiltshire, SN8 4NZ',
+  publishedAccess:'PPR before visiting on 01672 515535; Clench Radio 119.305 (Air/Ground) contacted 5 nm out; overhead join at 1,500 ft QFE, circuit height 500 ft; overhead departure staying at 1,000 ft QFE until clear; avoid the restricted areas north and west of the airfield; grass surface uneven in places',
+  publishedFees:'£5.00 landing fee',
+  publishedOpening:'Monday–Saturday 08:00–20:00; Sunday and bank holidays 10:00–19:00; no aircraft movements outside these hours',
+  contactPhone:'01672 515535',
+  contactEmail:'info@gsaviation.co.uk',
+  operatorWebsite:'https://www.gsaviation.co.uk/joinsdepartures/',
+  additionalSource:'https://www.gsaviation.co.uk/airfield-information/',
+  checkedDate:'2026-12-27'
+ }
 };
