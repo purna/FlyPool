@@ -6,7 +6,7 @@ import {requireSandboxKey,validatePayableBooking,checkoutKey,verifyCheckout,chec
 import {defineSecret,defineString} from 'firebase-functions/params';
 import {requireVerifiedAccount,identityResult,retrieveSession,newSession} from './identity.mjs';
 import {validatePassengerInterest,aggregateDemand,matchAircraft,rankCorridors} from './demand.mjs';
-import {validateRequest,validateInterest,validateAircraftInterest,validateContact,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
+import {validateRequest,validateInterest,validateAircraftInterest,validateAirstripInterest,validateContact,flightId,isVerifiedOffer,reserveFlight,approveFlight} from './core.mjs';
 initializeApp();
 const db=getFirestore(), region='europe-west2';
 const stripeKey=defineSecret('STRIPE_IDENTITY_SECRET');
@@ -85,6 +85,24 @@ export const registerAircraftInterest=onCall({region},async request=>{
   tx.set(ref,{...aircraft,uid,status:'pending_verification',locationReportedAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp(),...(existing.exists?{}:{createdAt:FieldValue.serverTimestamp()})},{merge:true});
  });
  return {id,status:'pending_verification'};
+});
+
+// Airstrip/aerodrome registration — separate from aircraft registration. Describes a
+// landing site and its published facilities; never creates flights or offers.
+export const registerAirstripInterest=onCall({region},async request=>{
+ const uid=auth(request);let strip;
+ try{strip=validateAirstripInterest(request.data,todayUK());}catch(e){throw new HttpsError('invalid-argument',e.message);}
+ const id=uid+'_'+crypto.randomUUID(),ref=db.collection('airstripInterests').doc(id);
+ await ref.set({...strip,uid,createdAt:FieldValue.serverTimestamp(),updatedAt:FieldValue.serverTimestamp()});
+ return {id,status:'pending_verification'};
+});
+
+export const withdrawAirstripInterest=onCall({region},async request=>{
+ const uid=auth(request),id=request.data?.id;
+ if(typeof id!=='string'||!id.startsWith(uid+'_')||! /^[A-Za-z0-9_-]+$/.test(id)||id.length>220)throw new HttpsError('invalid-argument','Invalid registration.');
+ const ref=db.collection('airstripInterests').doc(id),snap=await ref.get();
+ if(!snap.exists||snap.data().uid!==uid)throw new HttpsError('permission-denied','Registration not found.');
+ await ref.delete();return {status:'withdrawn'};
 });
 
 export const identityStatus=onCall({region,secrets:[stripeKey]},async request=>{

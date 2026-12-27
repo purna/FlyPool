@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {flightId,reserveFlight,approveFlight,validateRequest,validateInterest,validateAircraftInterest,isVerifiedOffer,bookingStatus} from '../functions/core.mjs';
 import {airports} from '../functions/catalog.mjs';
 import fs from 'node:fs';
-const leg={from:'ESH',to:'NQY',date:'2027-01-16',slot:0};
-const back={from:'NQY',to:'ESH',date:'2027-01-18',slot:1};
+const leg={from:'ESH',to:'NQY',date:'2027-01-16',dateFrom:'2027-01-16',dateTo:'2027-01-16',slot:0};
+const back={from:'NQY',to:'ESH',date:'2027-01-18',dateFrom:'2027-01-18',dateTo:'2027-01-18',slot:1};
 // Synthetic fixture strictly confined to automated tests. Never persisted or exposed in the app.
 const fixture=(l,reserved=0)=>({...l,id:flightId(l),capacity:12,reserved,status:'filling',farePence:12900});
 const owner={registration:'TEST-ONLY',aircraftType:'TEST FIXTURE',ownerName:'Test',email:'test@example.invalid',homeAirport:'ESH',currentAirport:'NQY',seats:6,startDate:'2027-01-16',endDate:'2027-01-18',weekdays:[1,2],windows:[0,1],locationConfirmed:true,contactConsent:true};

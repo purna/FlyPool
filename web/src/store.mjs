@@ -1,7 +1,7 @@
-import {flightId,validateInterest,validateAircraftInterest,validateContact,bookingStatus,isVerifiedOffer} from './core.mjs';
+import {flightId,validateInterest,validateAircraftInterest,validateAirstripInterest,validateContact,bookingStatus,isVerifiedOffer} from './core.mjs';
 import {validatePassengerInterest,aggregateDemand,matchAircraft,rankCorridors} from './demand.mjs';
 const env=import.meta.env||{};
-const demoKey='skypool-interest-v2',ownerKey='skypool-aircraft-interest-v1';
+const demoKey='skypool-interest-v2',ownerKey='skypool-aircraft-interest-v1',stripKey='skypool-airstrip-interest-v1';
 const read=()=>{try{return JSON.parse(localStorage.getItem(demoKey))||[]}catch{return []}};
 const save=s=>localStorage.setItem(demoKey,JSON.stringify(s));
 export async function makeStore(){
@@ -13,6 +13,9 @@ export async function makeStore(){
   async registerInterest(input){const data=validatePassengerInterest(input),s=read();const prior=s.find(b=>b.id===input.requestId);if(prior)return prior;const b={...data,id:input.requestId,status:'interest',createdAt:new Date().toISOString()};s.unshift(b);save(s);return b},
   async registerAircraft(input){const data=validateAircraftInterest(input),records=JSON.parse(localStorage.getItem(ownerKey)||'[]');const record={...data,id:data.registration,locationReportedAt:new Date().toISOString()};localStorage.setItem(ownerKey,JSON.stringify([record,...records.filter(r=>r.id!==record.id)]));return record},
   async aircraftInterests(){return JSON.parse(localStorage.getItem(ownerKey)||'[]')},
+  async registerAirstrip(input){const data=validateAirstripInterest(input),records=JSON.parse(localStorage.getItem(stripKey)||'[]');const record={...data,id:crypto.randomUUID(),createdAt:new Date().toISOString()};localStorage.setItem(stripKey,JSON.stringify([record,...records]));return record},
+  async airstripInterests(){return JSON.parse(localStorage.getItem(stripKey)||'[]')},
+  async withdrawAirstrip(id){localStorage.setItem(stripKey,JSON.stringify((await this.airstripInterests()).filter(r=>r.id!==id)))},
   async bookings(){return []},
   async interests(){return read()},
  async withdrawInterest(id){save(read().filter(r=>r.id!==id))},
@@ -59,6 +62,9 @@ export async function makeStore(){
  async reserve(input){const r=await httpsCallable(fn,'reserveJourney')({...input,requestId:input.requestId||crypto.randomUUID()});return r.data},
  async registerInterest(input){const r=await httpsCallable(fn,'registerInterest')({...input,requestId:input.requestId||crypto.randomUUID()});return r.data},
  async registerAircraft(input){return (await httpsCallable(fn,'registerAircraftInterest')(input)).data},
+ async registerAirstrip(input){return (await httpsCallable(fn,'registerAirstripInterest')(input)).data},
+ async airstripInterests(){const ss=await getDocs(query(collection(db,'airstripInterests'),where('uid','==',auth.currentUser.uid)));return ss.docs.map(d=>({...d.data(),id:d.id}))},
+ async withdrawAirstrip(id){await httpsCallable(fn,'withdrawAirstripInterest')({id})},
  async aircraftInterests(){const ss=await getDocs(query(collection(db,'aircraftInterests'),where('uid','==',auth.currentUser.uid)));return ss.docs.map(d=>({...d.data(),id:d.id}))},
  async withdrawInterest(id){await httpsCallable(fn,'withdrawInterest')({id})},
  async withdrawAircraft(id){await httpsCallable(fn,'withdrawAircraftInterest')({id})},
