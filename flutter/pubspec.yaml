@@ -1,9 +1,9 @@
 name: skypool
-description: Prototype regional flight-pooling marketplace
+description: FlyPool regional air travel interest and airfield directory
 publish_to: none
-version: 0.2.0+2
+version: 0.3.0+3
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '>=3.8.0 <4.0.0'
 dependencies:
   flutter:
     sdk: flutter
@@ -15,7 +15,9 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
 flutter:
   uses-material-design: true
   assets:
     - assets/catalog.json
+    - assets/airport-directory.json

@@ -1,17 +1,34 @@
-# skypool
+# FlyPool for Android and iPhone
 
-A new Flutter project.
+The shared Flutter app is an interest-only prototype. Private and candidate strips are directory-only, not available for passenger requests.
 
-## Getting Started
+From the FlyPool repository root:
 
-This project is a starting point for a Flutter application.
+```sh
+bash scripts/bootstrap-flutter.sh
+cd flutter
+flutter analyze
+flutter test
+flutter devices
+flutter run -d DEVICE_ID
+```
 
-A few resources to get you started if this is your first Flutter project:
+Regenerate airport assets after web/database research changes:
+```sh
+node scripts/sync-flutter-catalog.mjs
+```
+Commit both generated JSON assets. The directory includes the same published reference data and source links as the website. Navigation is an offline schematic with pinch zoom, not an aeronautical chart.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+For **live Firebase**, register two separate native applications in Firebase project flypool-5e52f (Android application ID and Apple bundle ID are both `uk.co.skypool.skypool`). The existing web App ID is not suitable for either platform. Enable anonymous and email/password authentication. Use platform-specific values, for example:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```sh
+flutter run -d DEVICE_ID \
+  --dart-define=FIREBASE_PROJECT_ID=flypool-5e52f \
+  --dart-define=FIREBASE_API_KEY=YOUR_PLATFORM_API_KEY \
+  --dart-define=FIREBASE_APP_ID=YOUR_NATIVE_APP_ID \
+  --dart-define=FIREBASE_MESSAGING_SENDER_ID=46203093298
+```
+
+Without these defines the app explicitly runs in local preview (in-memory, not submitted). A configured but failed connection offers retry or explicit preview. Android emulator defaults to 10.0.2.2; the iOS simulator uses 127.0.0.1. Physical devices require a reachable emulator host and platform networking configuration.
+
+For installed test builds, `flutter build apk --debug` and `flutter build ios --simulator` require the relevant SDKs. For App Store or Play Store distribution configure real signing, bundle IDs if migrating before registration, store metadata and privacy policy; do not distribute debug-signed builds. The project uses iOS 15 and retains existing platform identifiers.

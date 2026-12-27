@@ -25,4 +25,5 @@ if p.exists():
     <uses-permission android:name="android.permission.INTERNET" />', 1)
         p.write_text(s)
 PY2
+node ../scripts/sync-flutter-catalog.mjs
 flutter pub get
