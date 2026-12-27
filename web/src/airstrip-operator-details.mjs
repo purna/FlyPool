@@ -60,6 +60,8 @@ export const airstripOperatorDetails = {
   publishedAccess:'Prior permission required (PPR)',
   publishedRunway:'Grass · 650 × 25 m',
   contactEmail:'fly@swanboroughaeroclub.co.uk',
+  roadDestination:'Swanborough Farm, The Droveway, Swanborough, Lewes BN7 3NF',
+  roadVisit:'Use the operator-published address for road access; reference coordinates are not a road entrance.',
   operatorWebsite:'https://swanboroughaeroclub.co.uk/about',
   additionalSource:'https://www.ifordestate.com/airstrip.php',
   checkedDate:'2026-12-27'
