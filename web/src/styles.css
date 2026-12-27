@@ -135,7 +135,7 @@ html.theme-dark .seat-label{color:#93aca6}
 .picker-dot.selected{fill:#c6f8d4;opacity:1;stroke:#173f46;stroke-width:1.2}
 /* No font-size/stroke-width here: the SVG attributes scale them with zoom. */
 .picker-code{fill:#edfff2;font-weight:800;paint-order:stroke;stroke:#173f46;stroke-linejoin:round}
-.picker-controls{position:absolute;top:8px;right:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.picker-controls{position:absolute;bottom:46px;right:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
 .picker-btn{border:1px solid #426b6a;background:#102e39e6;color:#d7e6e2;border-radius:9px;width:34px;height:34px;font-size:17px;font-weight:700;display:grid;place-items:center}
 .picker-btn-near{width:auto;padding:0 12px;font-size:12px;font-weight:700}
 .picker-btn-near.on{background:#08785c;border-color:#08785c;color:#fff}
