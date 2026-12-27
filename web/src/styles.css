@@ -280,3 +280,8 @@ html.theme-dark .facts-heading{color:#9db8b2}html.theme-dark .operator-heading{c
 .picker-tip-attrib{position:absolute;right:2px;bottom:2px;font-size:8px;color:#0b2020;background:#ffffffad;padding:0 4px;border-radius:4px}
 .message-new{border-left:4px solid var(--brand,#2f7a5e)}
 .message-card p{white-space:pre-wrap}
+.footer-brand{display:inline-flex;align-items:center;gap:8px}
+.footer-logo{border-radius:6px}
+.footer-social{display:inline-flex;align-items:center;gap:10px}
+.footer-social a{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:50%;border:1.5px solid var(--line,#d7e2dd);color:inherit;transition:color .15s,border-color .15s}
+.footer-social a:hover{color:var(--brand,#2f7a5e);border-color:var(--brand,#2f7a5e)}
