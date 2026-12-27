@@ -87,7 +87,7 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  $('a.footer-link[data-tab="privacy"]').click();await wait(()=>!$('#privacy').hidden);assert.match($('#privacy').textContent,/ICO/);
  $('a.footer-link[data-tab="terms"]').click();await wait(()=>!$('#terms').hidden);assert.match($('#terms').textContent,/Expression of interest only/);
  $('a.footer-link[data-tab="contact"]').click();await wait(()=>!$('#contact').hidden);
- $('#contactName').value='Test Person';$('#contactEmail').value='test@example.invalid';$('#contactSubject').value='general';$('#contactMessage').value='Hello, this is a contact form test message.';$('#contactConsent').checked=true;
- submit('#contactForm');await wait(()=>$('#contactSuccess').hidden===false);assert.equal(JSON.parse(localStorage.getItem('skypool-messages-v1')).length,1);
+ $('#contactName').value='Test Person';$('#cEmail').value='test@example.invalid';$('#contactSubject').value='general';$('#contactMessage').value='Hello, this is a contact form test message.';$('#cConsent').checked=true;
+ submit('#contactForm');await wait(()=>$('#cSuccess').hidden===false);assert.equal(JSON.parse(localStorage.getItem('skypool-messages-v1')).length,1);
  dom.window.close();
 });

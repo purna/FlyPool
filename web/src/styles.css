@@ -278,3 +278,5 @@ html.theme-dark .facts-heading{color:#9db8b2}html.theme-dark .operator-heading{c
 .picker-tip-marker{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#f2a541;border:2.5px solid #0b2020;box-shadow:0 0 0 2px #f2a54166}
 .picker-tip-near{position:absolute;left:4px;bottom:3px;font-size:10px;background:#ffffffe0;color:#0b2020;padding:1px 7px;border-radius:6px;font-weight:700}
 .picker-tip-attrib{position:absolute;right:2px;bottom:2px;font-size:8px;color:#0b2020;background:#ffffffad;padding:0 4px;border-radius:4px}
+.message-new{border-left:4px solid var(--brand,#2f7a5e)}
+.message-card p{white-space:pre-wrap}
