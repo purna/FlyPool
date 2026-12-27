@@ -112,11 +112,19 @@ export function validateAircraftInterest(input,today='0000-00-00') {
   if(!Number.isFinite(maxRangeKm)||maxRangeKm<50||maxRangeKm>2000)throw Error('Enter a maximum range between 50 and 2000 km, or leave it blank for any distance.');
   maxRangeKm=Math.round(maxRangeKm);
  }
- const preferredDestination=input.preferredDestination||null;if(preferredDestination&&!airports.some(a=>a.id===preferredDestination))throw Error('Choose a valid preferred destination.');
+ // Preferred destinations: single id (legacy records) or array of ids, up to 12.
+ let preferredDestinations=[];
+ const rawPref=input.preferredDestinations??input.preferredDestination;
+ if(rawPref!==undefined&&rawPref!==null&&rawPref!==''){
+  preferredDestinations=[...new Set(Array.isArray(rawPref)?rawPref:[rawPref])];
+  if(preferredDestinations.length>12)throw Error('Choose up to twelve preferred destinations.');
+  for(const id of preferredDestinations)if(!airports.some(a=>a.id===id))throw Error('Choose valid preferred destinations.');
+  preferredDestinations.sort();
+ }
  // Optional ground facilities offered to visiting pilots (private strips/aerodromes).
  const bool=v=>v===true;
  const refuelling=typeof input.refuelling==='string'?input.refuelling:'';
  if(!['','Avgas','Jet A-1','Avgas and Jet A-1','Mogas'].includes(refuelling))throw Error('Check the refuelling option.');
  const groundNotes=typeof input.groundNotes==='string'?input.groundNotes.trim().slice(0,200):'';
- return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestination,serviceAirports,maxDistanceKm,maxRangeKm,overnightParking:bool(input.overnightParking),hangarage:bool(input.hangarage),toilets:bool(input.toilets),ppr:bool(input.ppr),refuelling,groundNotes,status:'pending_verification'};
+ return {registration,aircraftType,ownerName,email,operatorName,aocNumber,homeAirport,currentAirport,seats,startDate:start,endDate:end,weekdays:[...new Set(weekdays)].sort(),windows:[...new Set(windows)].sort(),locationConfirmed:true,contactConsent:true,preferredDestinations,serviceAirports,maxDistanceKm,maxRangeKm,overnightParking:bool(input.overnightParking),hangarage:bool(input.hangarage),toilets:bool(input.toilets),ppr:bool(input.ppr),refuelling,groundNotes,status:'pending_verification'};
 }

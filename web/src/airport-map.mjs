@@ -92,8 +92,15 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
    <button type="button" class="picker-btn" data-act="zoom-in" aria-label="Zoom in">+</button>
    <button type="button" class="picker-btn" data-act="zoom-out" aria-label="Zoom out">−</button>
    <button type="button" class="picker-btn picker-btn-near" data-act="near-me" aria-label="Show airports near me">◎ Near me</button>
+   <div class="pan-cluster" role="group" aria-label="Pan the map">
+    <button type="button" class="picker-btn pan-up" data-act="pan-up" aria-label="Pan up">▲</button>
+    <button type="button" class="picker-btn pan-left" data-act="pan-left" aria-label="Pan left">◀</button>
+    <button type="button" class="picker-btn pan-right" data-act="pan-right" aria-label="Pan right">▶</button>
+    <button type="button" class="picker-btn pan-down" data-act="pan-down" aria-label="Pan down">▼</button>
+   </div>
   </div>
   <div class="picker-hint" role="status" aria-live="polite"></div>
+  <div class="picker-tip" role="tooltip" hidden></div>
  </div>`;
 
  const svg=container.querySelector('.picker-svg');
@@ -175,6 +182,33 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  };
  container.querySelector('[data-act="zoom-in"]').onclick=()=>{const c=[mapWidth/2,mapHeight/2];zoomAt(c[0],c[1],1.5);};
  container.querySelector('[data-act="zoom-out"]').onclick=()=>{const c=[mapWidth/2,mapHeight/2];zoomAt(c[0],c[1],1/1.5);};
+ const canvas=container.querySelector('.picker-canvas');
+ // Pan pad: move the map a quarter-canvas per press.
+ const panBy=dx=>{state.x+=dx[0];state.y+=dx[1];clampPan();apply();};
+ container.querySelector('[data-act="pan-up"]').onclick=()=>panBy([0,0.3*mapHeight]);
+ container.querySelector('[data-act="pan-down"]').onclick=()=>panBy([0,-0.3*mapHeight]);
+ container.querySelector('[data-act="pan-left"]').onclick=()=>panBy([0.3*mapWidth,0]);
+ container.querySelector('[data-act="pan-right"]').onclick=()=>panBy([-0.3*mapWidth,0]);
+ // Hover tooltip: richer details for the airport under the pointer.
+ const tip=container.querySelector('.picker-tip');
+ const kmText=p=>{let ref=null,refLabel='';if(state.userPos){ref=state.userPos;refLabel='from you';}else if(state.searchPos){ref=state.searchPos;refLabel=`from ${state.searchLabel||'your search'}`;}
+  return ref?` · ${Math.round(haversineKm(ref,{lat:p.lat,lon:p.lon}))} km ${refLabel}`:'';};
+ canvas.addEventListener('pointerover',e=>{
+  const dot=e.target.closest?e.target.closest('.picker-dot'):null;
+  if(!dot){tip.hidden=true;return;}
+  const p=airports.find(a=>a.id===dot.dataset.id);if(!p)return;
+  const isSel=selected().includes(p.id);
+  const bits=[p.icao&&p.icao!==p.id?p.icao:p.id,p.size&&p.size!=='small_airport'?p.size.replace(/_/g,' '):null].filter(Boolean);
+  tip.innerHTML=`<strong>${escape(p.name||p.city)}</strong><span>${escape(bits.join(' · '))}${kmText(p)}</span><em>${p.scheduled?'Scheduled airline service listed':'No scheduled airline service'} · tap to ${isSel?'remove from':'add to'} selection</em>`;
+  tip.hidden=false;
+ });
+ canvas.addEventListener('pointermove',e=>{
+  if(tip.hidden)return;
+  const r=canvas.getBoundingClientRect();
+  tip.style.left=Math.max(8,Math.min(r.width-190,e.clientX-r.left+12))+'px';
+  tip.style.top=Math.max(8,e.clientY-r.top+12)+'px';
+ });
+ canvas.addEventListener('pointerout',e=>{if(!e.relatedTarget||!e.relatedTarget.closest||!e.relatedTarget.closest('.picker-dot'))tip.hidden=true;});
  function zoomAt(mx,my,factor){
   const ns=Math.min(maxScale,Math.max(minScale,state.scale*factor));
   const k=ns/state.scale;
@@ -187,7 +221,6 @@ export function createPickerMap(container,{airports,onSelect,selected=()=>[],max
  let dragging=null;
  const pointers=new Map();
  let pinch=null;
- const canvas=container.querySelector('.picker-canvas');
  canvas.addEventListener('pointerdown',e=>{
   e.preventDefault();
   dragging={x:e.clientX,y:e.clientY,moved:false};

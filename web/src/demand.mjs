@@ -49,7 +49,10 @@ export function matchAircraft(routes,aircraft,{privacyMinimum=1}={}){
  for(const a of aircraft){
   if(a.status!=='pending_verification'||!a.contactConsent||!Array.isArray(a.windows)||!Array.isArray(a.weekdays))continue;
   for(const r of routes){
-   if(r.requests<privacyMinimum||r.date<a.startDate||r.date>a.endDate||!a.weekdays.includes(new Date(r.date+'T12:00:00Z').getUTCDay())||(a.preferredDestination&&a.preferredDestination!==r.to))continue;
+   if(r.requests<privacyMinimum||r.date<a.startDate||r.date>a.endDate||!a.weekdays.includes(new Date(r.date+'T12:00:00Z').getUTCDay()))continue;
+   // Preferred destinations: array (current) or single id (legacy records); empty = any destination.
+   const prefs=Array.isArray(a.preferredDestinations)?a.preferredDestinations:a.preferredDestinations?[a.preferredDestinations]:a.preferredDestination?[a.preferredDestination]:[];
+   if(prefs.length&&!prefs.includes(r.to))continue;
    // Respect the owner's declared maximum range; unknown distances fail open so bad data never hides demand.
    if(Number.isFinite(a.maxRangeKm)&&a.maxRangeKm>0){const legKm=airportKm(r.from,r.to);if(legKm!==null&&legKm>a.maxRangeKm)continue;}
    let location=a.currentAirport===r.from?'reported_current_airport':a.homeAirport===r.from?'home_base_requires_position_check':null;
