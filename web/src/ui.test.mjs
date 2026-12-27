@@ -47,7 +47,8 @@ test('interest-only passenger, aircraft, anonymous matching, dashboard and withd
  assert.match($('#airportDetails').textContent,/650 × 25 m/);
  assert.match($('#airportDetails').textContent,/Prior permission required/);
  assert.ok($('#airportDetails a[href="https://swanboroughaeroclub.co.uk/about"]'));
- assert.equal($('#airportDetails .airport-directions'),null);
+ assert.match($('#airportDetails').textContent,/Operator-published information/);
+ assert.ok($('#airportDetails .airport-direction.google').href.includes('google.com/maps/dir'));
  assert.equal($('#airportDetails [data-use-airport]'),null);
  $('#airportClear').click();
  $('#airportSearch').value='Biggin Hill';$('#airportSearch').dispatchEvent(new dom.window.Event('input',{bubbles:true}));assert.equal(document.querySelectorAll('.airport-list-item').length,1);
