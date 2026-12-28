@@ -13,10 +13,11 @@ export function saveSettings(partial){
  return s;
 }
 
-const hasMedia=typeof matchMedia==='function';
+// Day/night by clock: light 07:00–18:59 local, dark the rest of the day.
+export function timeOfDayDark(d=new Date()){const h=d.getHours();return h<7||h>=19;}
 export function applySettings(s=loadSettings()){
  const root=document.documentElement;
- const dark=s.theme==='dark'||(s.theme==='auto'&&hasMedia&&matchMedia('(prefers-color-scheme: dark)').matches);
+ const dark=s.theme==='dark'||(s.theme==='auto'&&timeOfDayDark());
  root.classList.toggle('theme-dark',dark);
  root.classList.toggle('text-large',s.textSize==='large');
  root.classList.toggle('text-xlarge',s.textSize==='xlarge');
@@ -24,11 +25,7 @@ export function applySettings(s=loadSettings()){
  root.classList.toggle('motion-reduced',s.motion==='reduced');
 }
 
-// Re-apply when the OS theme flips while the user is on "Auto".
+// Re-check the day/night boundary every minute while the user is on "Auto".
 export function watchSystemTheme(){
- if(!hasMedia)return;
- matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{
-  const s=loadSettings();
-  if(s.theme==='auto')applySettings(s);
- });
+ setInterval(()=>{const s=loadSettings();if(s.theme==='auto')applySettings(s);},60000);
 }
