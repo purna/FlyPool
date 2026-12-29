@@ -1,0 +1,3944 @@
+diff --git a/flutter/lib/account.dart b/flutter/lib/account.dart
+index e850110..9d1c7a6 100644
+--- a/flutter/lib/account.dart
++++ b/flutter/lib/account.dart
+@@ -2,19 +2,36 @@ import 'package:flutter/material.dart';
+ 
+ import 'model.dart';
+ import 'store.dart';
++import 'mobile_ui.dart';
+ 
+ class AccountPage extends StatefulWidget {
+   final Store store;
+-  const AccountPage({super.key, required this.store});
++  final MobileSettings settings;
++  final ValueChanged<MobileSettings> onSettingsChanged;
++  final VoidCallback onAccountChanged;
++  const AccountPage({
++    super.key,
++    required this.store,
++    required this.settings,
++    required this.onSettingsChanged,
++    required this.onAccountChanged,
++  });
+   @override
+   State<AccountPage> createState() => _AccountPageState();
+ }
+ 
+ class _AccountPageState extends State<AccountPage> {
+-  final email = TextEditingController(), password = TextEditingController();
++  final email = TextEditingController(),
++      password = TextEditingController(),
++      name = TextEditingController();
+   Json? account;
+   String message = '';
+-  bool busy = false;
++  bool busy = false,
++      error = false,
++      loading = true,
++      registering = false,
++      visible = false;
++  bool get preview => widget.store.mode == 'Local preview';
+   @override
+   void initState() {
+     super.initState();
+@@ -25,142 +42,360 @@ class _AccountPageState extends State<AccountPage> {
+   void dispose() {
+     email.dispose();
+     password.dispose();
++    name.dispose();
+     super.dispose();
+   }
+ 
+   Future<void> load() async {
+     try {
+       final a = await widget.store.account();
+-      if (mounted) setState(() => account = a);
++      if (mounted) {
++        setState(() {
++          account = a;
++          name.text = a['displayName']?.toString() ?? '';
++        });
++      }
+     } catch (e) {
+-      if (mounted) setState(() => message = e.toString());
++      if (mounted) {
++        setState(() {
++          message = e.toString();
++          error = true;
++        });
++      }
++    } finally {
++      if (mounted) setState(() => loading = false);
+     }
+   }
+ 
+-  Future<void> act(Future<void> Function() action) async {
++  bool validEmail() =>
++      RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email.text.trim());
++  Future<void> act(
++    Future<void> Function() action, {
++    String? success,
++    bool reload = true,
++  }) async {
+     if (busy) return;
++    FocusManager.instance.primaryFocus?.unfocus();
+     setState(() {
+       busy = true;
+       message = '';
++      error = false;
+     });
+     try {
+       await action();
+-      await load();
++      if (reload) await load();
++      if (mounted && success != null) setState(() => message = success);
+     } catch (e) {
+-      if (mounted) setState(() => message = e.toString());
++      if (mounted) {
++        setState(() {
++          message = e.toString();
++          error = true;
++        });
++      }
+     } finally {
+       if (mounted) setState(() => busy = false);
+     }
+   }
+ 
++  void auth() => act(() async {
++    if (!validEmail() || password.text.isEmpty) {
++      throw Exception('Enter your email and password.');
++    }
++    if (registering && password.text.length < 8) {
++      throw Exception('Use at least 8 characters for your password.');
++    }
++    if (registering) {
++      await widget.store.createAccount(email.text.trim(), password.text);
++    } else {
++      await widget.store.signIn(email.text.trim(), password.text);
++    }
++    password.clear();
++    if (mounted) widget.onAccountChanged();
++  });
++  void reset() => act(
++    () async {
++      if (!validEmail()) throw Exception('Enter your account email first.');
++      await widget.store.resetPassword(email.text.trim());
++    },
++    success:
++        'If an account exists for this email, check your inbox for reset instructions.',
++    reload: false,
++  );
++
++  Widget appearance() {
++    final s = widget.settings;
++    return MobileSection(
++      title: 'Appearance & accessibility',
++      icon: Icons.accessibility_new,
++      description: 'Preferences are saved on this device.',
++      children: [
++        DropdownButtonFormField<ThemeMode>(
++          key: ValueKey(s.theme),
++          initialValue: s.theme,
++          decoration: const InputDecoration(
++            labelText: 'Theme',
++            prefixIcon: Icon(Icons.dark_mode_outlined),
++          ),
++          items: const [
++            DropdownMenuItem(
++              value: ThemeMode.system,
++              child: Text('Follow system'),
++            ),
++            DropdownMenuItem(value: ThemeMode.light, child: Text('Light')),
++            DropdownMenuItem(value: ThemeMode.dark, child: Text('Dark')),
++          ],
++          onChanged: (value) {
++            if (value != null) {
++              widget.onSettingsChanged(s.copyWith(theme: value));
++            }
++          },
++        ),
++        const SizedBox(height: 14),
++        DropdownButtonFormField<double>(
++          key: ValueKey(s.textScale),
++          initialValue: s.textScale,
++          decoration: const InputDecoration(
++            labelText: 'Text size',
++            prefixIcon: Icon(Icons.format_size),
++          ),
++          items: const [
++            DropdownMenuItem(value: 1.0, child: Text('System default')),
++            DropdownMenuItem(value: 1.15, child: Text('Large')),
++            DropdownMenuItem(value: 1.3, child: Text('Extra large')),
++          ],
++          onChanged: (value) {
++            if (value != null) {
++              widget.onSettingsChanged(s.copyWith(textScale: value));
++            }
++          },
++        ),
++        SwitchListTile(
++          contentPadding: EdgeInsets.zero,
++          title: const Text('Higher contrast'),
++          value: s.contrast,
++          onChanged: (v) => widget.onSettingsChanged(s.copyWith(contrast: v)),
++        ),
++        SwitchListTile(
++          contentPadding: EdgeInsets.zero,
++          title: const Text('Reduce motion'),
++          subtitle: const Text('Limit interface animations'),
++          value: s.reducedMotion,
++          onChanged: (v) =>
++              widget.onSettingsChanged(s.copyWith(reducedMotion: v)),
++        ),
++        OutlinedButton(
++          onPressed: () => widget.onSettingsChanged(const MobileSettings()),
++          child: const Text('Reset appearance'),
++        ),
++      ],
++    );
++  }
++
+   @override
+   Widget build(BuildContext context) {
+     final a = account;
+-    return Card(
+-      child: Padding(
+-        padding: const EdgeInsets.all(20),
+-        child: Column(
+-          crossAxisAlignment: CrossAxisAlignment.stretch,
++    final c = Theme.of(context).colorScheme;
++    final signedIn = a?['email'] != null && !preview;
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.stretch,
++      children: [
++        Text(
++          'Your account',
++          style: Theme.of(
++            context,
++          ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
++        ),
++        const SizedBox(height: 14),
++        MobileSection(
++          title: signedIn ? 'Profile' : 'Account access',
++          icon: Icons.person_outline,
+           children: [
+-            const Text(
+-              'Your account',
+-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 24),
+-            ),
+-            const SizedBox(height: 10),
+-            const Text(
+-              'Optional account for managing your interests across devices. No passport or driving licence is requested in this phase.',
+-            ),
+-            const SizedBox(height: 14),
+-            if (widget.store.mode == 'Local preview')
+-              const Text('Account not connected in local preview.')
+-            else if (a == null)
+-              const CircularProgressIndicator()
+-            else if (a['email'] == null) ...[
+-              const Text(
+-                'Creating an account preserves guest interests. Signing in switches to an existing account.',
++            if (preview) ...[
++              const MobileNotice(
++                'Local preview is not connected to Firebase. Sign-in, account creation, profile editing and password reset need a connected account service.',
+               ),
+-              const SizedBox(height: 10),
+-              TextField(
+-                controller: email,
+-                keyboardType: TextInputType.emailAddress,
+-                decoration: const InputDecoration(labelText: 'Email'),
++              const SizedBox(height: 12),
++            ],
++            if (loading)
++              const LinearProgressIndicator()
++            else if (!preview && a == null)
++              OutlinedButton(
++                onPressed: load,
++                child: const Text('Retry account connection'),
++              )
++            else if (!signedIn) ...[
++              SegmentedButton<bool>(
++                segments: const [
++                  ButtonSegment(value: false, label: Text('Sign in')),
++                  ButtonSegment(value: true, label: Text('Register')),
++                ],
++                selected: {registering},
++                onSelectionChanged: busy
++                    ? null
++                    : (v) => setState(() {
++                        registering = v.first;
++                        message = '';
++                      }),
+               ),
+-              const SizedBox(height: 10),
+-              TextField(
+-                controller: password,
+-                obscureText: true,
+-                decoration: const InputDecoration(
+-                  labelText: 'Password (8+ characters)',
++              const SizedBox(height: 14),
++              AutofillGroup(
++                child: Column(
++                  children: [
++                    TextField(
++                      controller: email,
++                      enabled: !busy && !preview,
++                      keyboardType: TextInputType.emailAddress,
++                      autofillHints: const [AutofillHints.email],
++                      textInputAction: TextInputAction.next,
++                      decoration: const InputDecoration(
++                        labelText: 'Email',
++                        prefixIcon: Icon(Icons.mail_outline),
++                      ),
++                    ),
++                    const SizedBox(height: 12),
++                    TextField(
++                      controller: password,
++                      enabled: !busy && !preview,
++                      obscureText: !visible,
++                      autofillHints: [
++                        registering
++                            ? AutofillHints.newPassword
++                            : AutofillHints.password,
++                      ],
++                      decoration: InputDecoration(
++                        labelText: 'Password',
++                        prefixIcon: const Icon(Icons.lock_outline),
++                        suffixIcon: IconButton(
++                          tooltip: visible ? 'Hide password' : 'Show password',
++                          onPressed: () => setState(() => visible = !visible),
++                          icon: Icon(
++                            visible ? Icons.visibility_off : Icons.visibility,
++                          ),
++                        ),
++                      ),
++                    ),
++                  ],
+                 ),
+               ),
+-              const SizedBox(height: 10),
++              const SizedBox(height: 12),
+               FilledButton(
+-                onPressed: busy
+-                    ? null
+-                    : () => act(() async {
+-                          await widget.store.createAccount(
+-                            email.text.trim(),
+-                            password.text,
+-                          );
+-                          password.clear();
+-                        }),
+-                child: const Text('Create account'),
++                onPressed: busy || preview ? null : auth,
++                child: Text(registering ? 'Create account' : 'Sign in'),
+               ),
+-              OutlinedButton(
+-                onPressed: busy
+-                    ? null
+-                    : () => act(() async {
+-                          await widget.store.signIn(
+-                            email.text.trim(),
+-                            password.text,
+-                          );
+-                          password.clear();
+-                        }),
+-                child: const Text('Sign in'),
++              TextButton(
++                onPressed: busy || preview ? null : reset,
++                child: const Text('Forgot password?'),
+               ),
+-            ] else ...[
+               Text(
+-                a['email'] as String,
+-                style: const TextStyle(fontWeight: FontWeight.bold),
++                registering
++                    ? 'Creating an account keeps your guest interests.'
++                    : 'Sign in to manage your interests across devices.',
++                style: TextStyle(color: c.onSurfaceVariant),
+               ),
+-              Text(
++            ] else ...[
++              Row(
++                children: [
++                  CircleAvatar(
++                    radius: 25,
++                    child: Icon(Icons.person, color: c.primary),
++                  ),
++                  const SizedBox(width: 12),
++                  Expanded(
++                    child: Column(
++                      crossAxisAlignment: CrossAxisAlignment.start,
++                      children: [
++                        Text(
++                          a?['displayName']?.toString().isNotEmpty == true
++                              ? a!['displayName'].toString()
++                              : 'FlyPool member',
++                          style: const TextStyle(
++                            fontWeight: FontWeight.w800,
++                            fontSize: 17,
++                          ),
++                        ),
++                        Text(
++                          a!['email'].toString(),
++                          overflow: TextOverflow.ellipsis,
++                        ),
++                      ],
++                    ),
++                  ),
++                ],
++              ),
++              const SizedBox(height: 16),
++              MobileNotice(
+                 a['emailVerified'] == true
+                     ? 'Email verified'
+-                    : 'Email verification required',
++                    : 'Your email is not yet verified.',
+               ),
+-              const SizedBox(height: 10),
+-              if (a['emailVerified'] != true)
++              const SizedBox(height: 12),
++              if (a['emailVerified'] != true) ...[
+                 FilledButton(
+                   onPressed: busy
+                       ? null
+-                      : () => act(() async {
+-                            await widget.store.resendEmail();
+-                            if (mounted) {
+-                              setState(
+-                                () => message =
+-                                    'Check your email, then refresh status.',
+-                              );
+-                            }
+-                          }),
++                      : () => act(
++                          widget.store.resendEmail,
++                          success: 'Check your inbox, then refresh status.',
++                        ),
+                   child: const Text('Send verification email'),
+                 ),
+-              OutlinedButton(
+-                onPressed: busy ? null : load,
+-                child: const Text('Refresh status'),
++                const SizedBox(height: 8),
++                OutlinedButton(
++                  onPressed: busy ? null : load,
++                  child: const Text('Refresh verification'),
++                ),
++                const SizedBox(height: 14),
++              ],
++              TextField(
++                controller: name,
++                enabled: !busy,
++                maxLength: 80,
++                decoration: const InputDecoration(
++                  labelText: 'Display name',
++                  prefixIcon: Icon(Icons.edit_outlined),
++                ),
++              ),
++              FilledButton(
++                onPressed: busy
++                    ? null
++                    : () => act(
++                        () => widget.store.updateProfile(name.text.trim()),
++                        success: 'Profile saved.',
++                      ),
++                child: const Text('Save profile'),
+               ),
+               TextButton(
+-                onPressed: busy ? null : () => act(widget.store.logout),
++                onPressed: busy
++                    ? null
++                    : () => act(
++                        () => widget.store.resetPassword(a['email'].toString()),
++                        success: 'Check your email for reset instructions.',
++                        reload: false,
++                      ),
++                child: const Text('Send password reset email'),
++              ),
++              OutlinedButton(
++                onPressed: busy
++                    ? null
++                    : () => act(() async {
++                        await widget.store.logout();
++                        if (mounted) widget.onAccountChanged();
++                      }),
+                 child: const Text('Sign out'),
+               ),
+             ],
+-            if (message.isNotEmpty) Text(message),
+-            const SizedBox(height: 12),
+-            const Text(
+-              'Participation is only an expression of interest. No payments or ID documents are needed.',
+-            ),
++            if (busy) const LinearProgressIndicator(),
++            if (message.isNotEmpty) ...[
++              const SizedBox(height: 10),
++              MobileNotice(message, error: error),
++            ],
+           ],
+         ),
+-      ),
++        appearance(),
++        const MobileNotice(
++          'No payments, passport or driving licence are required to express interest.',
++        ),
++      ],
+     );
+   }
+ }
+diff --git a/flutter/lib/airport_directory.dart b/flutter/lib/airport_directory.dart
+index b885ae5..b2c9dd2 100644
+--- a/flutter/lib/airport_directory.dart
++++ b/flutter/lib/airport_directory.dart
+@@ -20,17 +20,17 @@ bool locatedAirport(Json a) => a['lat'] is num && a['lon'] is num;
+ Color airportColor(Json a) => a['size'] == 'airstrip_candidate'
+     ? _candidate
+     : a['directoryOnly'] == true
+-        ? _private
+-        : _green;
++    ? _private
++    : _green;
+ String airportCategory(Json a) => a['size'] == 'airstrip_candidate'
+     ? 'Unverified airstrip candidate'
+     : a['directoryOnly'] == true
+-        ? 'Documented permission-controlled airfield'
+-        : a['size'] == 'small_airport'
+-            ? 'Small airfield'
+-            : a['size'] == 'large_airport'
+-                ? 'Large airport'
+-                : 'Regional airport';
++    ? 'Documented permission-controlled airfield'
++    : a['size'] == 'small_airport'
++    ? 'Small airfield'
++    : a['size'] == 'large_airport'
++    ? 'Large airport'
++    : 'Regional airport';
+ Offset mapPoint(Size size, double lon, double lat) {
+   final scale = math.min(size.width / 385, size.height / 340);
+   return Offset(
+@@ -88,8 +88,8 @@ class UKMapPainter extends CustomPainter {
+           ..color = dark
+               ? const Color(0xff386962)
+               : land['uk'] == true
+-                  ? const Color(0xffb5d6c8)
+-                  : const Color(0xffd4e4db),
++              ? const Color(0xffb5d6c8)
++              : const Color(0xffd4e4db),
+       );
+       canvas.drawPath(
+         path,
+@@ -131,8 +131,8 @@ class UKMapPainter extends CustomPainter {
+           ..color = active
+               ? const Color(0xff08785c)
+               : dark
+-                  ? const Color(0xff9cd7c1)
+-                  : airportColor(a),
++              ? const Color(0xff9cd7c1)
++              : airportColor(a),
+       );
+     }
+   }
+@@ -175,8 +175,9 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+   List<Json> get results {
+     final q = _search.text.trim().toLowerCase();
+     return widget.catalog.directory.where((a) {
+-      final o =
+-          a['operatorDetails'] is Map ? a['operatorDetails'] as Map : const {};
++      final o = a['operatorDetails'] is Map
++          ? a['operatorDetails'] as Map
++          : const {};
+       return (region.isEmpty || a['region'] == region) &&
+           (kind.isEmpty ||
+               (kind == 'catalog' && a['directoryOnly'] != true) ||
+@@ -195,8 +196,21 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+     }).toList();
+   }
+ 
++  final _detailKey = GlobalKey();
+   void select(Json a) {
+     setState(() => selected = a);
++    WidgetsBinding.instance.addPostFrameCallback((_) {
++      final detailContext = _detailKey.currentContext;
++      if (mounted && detailContext != null) {
++        Scrollable.ensureVisible(
++          detailContext,
++          alignment: 0.04,
++          duration: MediaQuery.disableAnimationsOf(context)
++              ? Duration.zero
++              : const Duration(milliseconds: 220),
++        );
++      }
++    });
+   }
+ 
+   void changed() {
+@@ -226,87 +240,92 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+   }
+ 
+   Widget map(List<Json> list) => SizedBox(
+-        height: 300,
+-        child: ClipRRect(
+-          borderRadius: BorderRadius.circular(16),
+-          child: LayoutBuilder(
+-            builder: (context, box) {
+-              final size = Size(box.maxWidth, box.maxHeight);
+-              return Stack(
+-                children: [
+-                  InteractiveViewer(
+-                    transformationController: _transform,
+-                    minScale: 1,
+-                    maxScale: 8,
+-                    child: GestureDetector(
+-                      behavior: HitTestBehavior.opaque,
+-                      onTapUp: (e) {
+-                        Json? nearest;
+-                        double best = 16 / _transform.value.getMaxScaleOnAxis();
+-                        for (final a in list.where(locatedAirport)) {
+-                          final d = (airportPoint(size, a) - e.localPosition)
+-                              .distance;
+-                          if (d < best) {
+-                            best = d;
+-                            nearest = a;
+-                          }
+-                        }
+-                        if (nearest != null) select(nearest);
+-                      },
+-                      child: CustomPaint(
+-                        size: size,
+-                        painter: UKMapPainter(
+-                          widget.catalog.coastlines,
+-                          list,
+-                          selected: selected?['id']?.toString(),
+-                        ),
+-                      ),
++    height: 300,
++    child: ClipRRect(
++      borderRadius: BorderRadius.circular(16),
++      child: LayoutBuilder(
++        builder: (context, box) {
++          final size = Size(box.maxWidth, box.maxHeight);
++          return Stack(
++            children: [
++              InteractiveViewer(
++                transformationController: _transform,
++                minScale: 1,
++                maxScale: 8,
++                child: GestureDetector(
++                  behavior: HitTestBehavior.opaque,
++                  onTapUp: (e) {
++                    Json? nearest;
++                    double best = 16 / _transform.value.getMaxScaleOnAxis();
++                    for (final a in list.where(locatedAirport)) {
++                      final d =
++                          (airportPoint(size, a) - e.localPosition).distance;
++                      if (d < best) {
++                        best = d;
++                        nearest = a;
++                      }
++                    }
++                    if (nearest != null) select(nearest);
++                  },
++                  child: CustomPaint(
++                    size: size,
++                    painter: UKMapPainter(
++                      widget.catalog.coastlines,
++                      list,
++                      selected: selected?['id']?.toString(),
++                      dark: Theme.of(context).brightness == Brightness.dark,
+                     ),
+                   ),
+-                  Positioned(
+-                    top: 8,
+-                    right: 8,
+-                    child: Material(
+-                      color: Colors.white,
+-                      borderRadius: BorderRadius.circular(10),
+-                      child: IconButton(
+-                        tooltip: 'Reset map zoom',
+-                        onPressed: () => _transform.value = Matrix4.identity(),
+-                        icon: const Icon(Icons.center_focus_strong),
+-                      ),
+-                    ),
++                ),
++              ),
++              Positioned(
++                top: 8,
++                right: 8,
++                child: Material(
++                  color: Theme.of(context).colorScheme.surface,
++                  borderRadius: BorderRadius.circular(10),
++                  child: IconButton(
++                    tooltip: 'Reset map zoom',
++                    onPressed: () => _transform.value = Matrix4.identity(),
++                    icon: const Icon(Icons.center_focus_strong),
+                   ),
+-                ],
+-              );
+-            },
+-          ),
+-        ),
+-      );
++                ),
++              ),
++            ],
++          );
++        },
++      ),
++    ),
++  );
+   Widget detail(Json a) {
+-    final o =
+-        a['operatorDetails'] is Map ? a['operatorDetails'] as Map : const {};
+-    final d =
+-        a['referenceDetails'] is Map ? a['referenceDetails'] as Map : const {};
+-    final directions =
+-        a['directions'] is Map ? a['directions'] as Map : const {};
+-    final runway = o['publishedRunway'] ??
++    final o = a['operatorDetails'] is Map
++        ? a['operatorDetails'] as Map
++        : const {};
++    final d = a['referenceDetails'] is Map
++        ? a['referenceDetails'] as Map
++        : const {};
++    final directions = a['directions'] is Map
++        ? a['directions'] as Map
++        : const {};
++    final runway =
++        o['publishedRunway'] ??
+         (d['runways'] is List
+             ? (d['runways'] as List)
+-                .map((r) {
+-                  final dims = [
+-                    if (r['lengthFt'] is num)
+-                      '${(r['lengthFt'] * .3048).round()} m',
+-                    if (r['widthFt'] is num)
+-                      '${(r['widthFt'] * .3048).round()} m',
+-                  ].join(' × ');
+-                  return [
+-                    if (dims.isNotEmpty) dims,
+-                    if (r['surface'] != null) r['surface'],
+-                    if (r['listedClosed'] == true) 'Listed closed',
+-                  ].join(' · ');
+-                })
+-                .where((v) => v.isNotEmpty)
+-                .join('; ')
++                  .map((r) {
++                    final dims = [
++                      if (r['lengthFt'] is num)
++                        '${(r['lengthFt'] * .3048).round()} m',
++                      if (r['widthFt'] is num)
++                        '${(r['widthFt'] * .3048).round()} m',
++                    ].join(' × ');
++                    return [
++                      if (dims.isNotEmpty) dims,
++                      if (r['surface'] != null) r['surface'],
++                      if (r['listedClosed'] == true) 'Listed closed',
++                    ].join(' · ');
++                  })
++                  .where((v) => v.isNotEmpty)
++                  .join('; ')
+             : null);
+     final fields = <String, dynamic>{
+       'Type': airportCategory(a),
+@@ -337,7 +356,8 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+       'Airfield reference': d['sourceUrl'] ?? a['source'],
+       'Wikipedia': d['wiki'],
+     };
+-    final eligible = a['directoryOnly'] != true &&
++    final eligible =
++        a['directoryOnly'] != true &&
+         widget.catalog.airports.any((v) => v['id'] == a['id']);
+     return Card(
+       child: Padding(
+@@ -497,12 +517,23 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+         const SizedBox(height: 12),
+         map(list),
+         const SizedBox(height: 6),
+-        const Wrap(
++        Wrap(
+           spacing: 12,
+           children: [
+-            Text('● Catalogue', style: TextStyle(color: _green)),
+-            Text('● Private', style: TextStyle(color: Color(0xff7854a5))),
+-            Text('● Candidate', style: TextStyle(color: Color(0xff52666e))),
++            Text(
++              '● Catalogue',
++              style: TextStyle(color: Theme.of(context).colorScheme.primary),
++            ),
++            Text(
++              '● Private',
++              style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
++            ),
++            Text(
++              '● Candidate',
++              style: TextStyle(
++                color: Theme.of(context).colorScheme.onSurfaceVariant,
++              ),
++            ),
+           ],
+         ),
+         const Text(
+@@ -510,7 +541,8 @@ class _AirportDirectoryState extends State<AirportDirectory> {
+           style: TextStyle(fontSize: 12),
+         ),
+         const SizedBox(height: 10),
+-        if (selected != null) detail(selected!),
++        if (selected != null)
++          KeyedSubtree(key: _detailKey, child: detail(selected!)),
+         Text(
+           '${list.length} matching locations',
+           style: Theme.of(context).textTheme.titleMedium,
+diff --git a/flutter/lib/main.dart b/flutter/lib/main.dart
+index eb5b611..af1a75e 100644
+--- a/flutter/lib/main.dart
++++ b/flutter/lib/main.dart
+@@ -1,4 +1,5 @@
+ import 'package:flutter/material.dart';
++import 'package:shared_preferences/shared_preferences.dart';
+ 
+ import 'model.dart';
+ import 'store.dart';
+@@ -6,6 +7,7 @@ import 'owner.dart';
+ import 'account.dart';
+ import 'network_painter.dart' show NetworkPainter;
+ import 'airport_directory.dart';
++import 'mobile_ui.dart';
+ 
+ const ink = Color(0xff14333a),
+     green = Color(0xff08785c),
+@@ -40,8 +42,9 @@ class _FlyPoolStartupState extends State<FlyPoolStartup> {
+     try {
+       final c = await Catalog.load();
+       catalog = c;
+-      final configured =
+-          const String.fromEnvironment('FIREBASE_PROJECT_ID').isNotEmpty;
++      final configured = const String.fromEnvironment(
++        'FIREBASE_PROJECT_ID',
++      ).isNotEmpty;
+       final next = configured ? await FirebaseStore.connect() : DemoStore();
+       if (mounted) setState(() => store = next);
+     } catch (e) {
+@@ -104,63 +107,218 @@ class _FlyPoolStartupState extends State<FlyPoolStartup> {
+   }
+ }
+ 
+-class SkyPool extends StatelessWidget {
++class SkyPool extends StatefulWidget {
+   final Catalog catalog;
+   final Store store;
+   const SkyPool({super.key, required this.catalog, required this.store});
++  @override
++  State<SkyPool> createState() => _SkyPoolState();
++}
++
++class _SkyPoolState extends State<SkyPool> {
++  MobileSettings settings = const MobileSettings();
++  bool changed = false;
++  @override
++  void initState() {
++    super.initState();
++    restore();
++  }
++
++  Future<void> restore() async {
++    try {
++      final p = await SharedPreferences.getInstance();
++      if (!mounted || changed) return;
++      final theme = p.getString('flypool.theme');
++      final scale = p.getDouble('flypool.textScale') ?? 1;
++      setState(
++        () => settings = MobileSettings(
++          theme: ThemeMode.values.firstWhere(
++            (v) => v.name == theme,
++            orElse: () => ThemeMode.system,
++          ),
++          textScale: scale.clamp(1.0, 1.3).toDouble(),
++          contrast: p.getBool('flypool.contrast') ?? false,
++          reducedMotion: p.getBool('flypool.reducedMotion') ?? false,
++        ),
++      );
++    } catch (_) {
++      /* System defaults remain available. */
++    }
++  }
++
++  Future<void> update(MobileSettings value) async {
++    changed = true;
++    setState(() => settings = value);
++    try {
++      final p = await SharedPreferences.getInstance();
++      await p.setString('flypool.theme', value.theme.name);
++      await p.setDouble('flypool.textScale', value.textScale);
++      await p.setBool('flypool.contrast', value.contrast);
++      await p.setBool('flypool.reducedMotion', value.reducedMotion);
++    } catch (_) {
++      /* Current session settings still work. */
++    }
++  }
++
+   @override
+   Widget build(BuildContext context) => MaterialApp(
+-        debugShowCheckedModeBanner: false,
+-        title: 'FlyPool',
+-        theme: ThemeData(
+-          useMaterial3: true,
+-          colorScheme: ColorScheme.fromSeed(seedColor: green),
+-          scaffoldBackgroundColor: const Color(0xfff1f5f3),
+-          inputDecorationTheme: InputDecorationTheme(
+-            filled: true,
+-            fillColor: Colors.white,
+-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
++    debugShowCheckedModeBanner: false,
++    title: 'FlyPool',
++    theme: flyPoolTheme(Brightness.light, contrast: settings.contrast),
++    darkTheme: flyPoolTheme(Brightness.dark, contrast: settings.contrast),
++    themeMode: settings.theme,
++    themeAnimationDuration: settings.reducedMotion
++        ? Duration.zero
++        : const Duration(milliseconds: 180),
++    builder: (context, child) {
++      final media = MediaQuery.of(context);
++      return MediaQuery(
++        data: media.copyWith(
++          textScaler: TextScaler.linear(
++            media.textScaler.scale(1) * settings.textScale,
+           ),
++          disableAnimations: media.disableAnimations || settings.reducedMotion,
+         ),
+-        home: LaunchHome(catalog: catalog, store: store),
++        child: child!,
+       );
++    },
++    home: LaunchHome(
++      catalog: widget.catalog,
++      store: widget.store,
++      settings: settings,
++      onSettingsChanged: update,
++    ),
++  );
+ }
+ 
+ class LaunchHome extends StatefulWidget {
+   final Catalog catalog;
+   final Store store;
+-  const LaunchHome({super.key, required this.catalog, required this.store});
++  final MobileSettings settings;
++  final ValueChanged<MobileSettings> onSettingsChanged;
++  const LaunchHome({
++    super.key,
++    required this.catalog,
++    required this.store,
++    required this.settings,
++    required this.onSettingsChanged,
++  });
+   @override
+   State<LaunchHome> createState() => _LaunchHomeState();
+ }
+ 
+ class _LaunchHomeState extends State<LaunchHome> {
+-  int tab = 0, slot = 4, backSlot = 4, people = 1;
+-  bool returning = true, consent = false, busy = false;
+-  String from = 'ESH', to = 'NQY', message = '', key = '';
++  int tab = 0, people = 1;
++  final outWindows = <int>{}, backWindows = <int>{};
++  // Keep the old live backend safe until the matching functions are deployed.
++  bool get multipleWindows =>
++      widget.store.mode == 'Local preview' ||
++      const bool.fromEnvironment('FLYPOOL_MULTI_WINDOWS');
++  Json windowPayload(Set<int> selected) => {
++    'slot': selected.length == 1 ? selected.first : null,
++    if (selected.length > 1) 'slots': selected.toList()..sort(),
++  };
++  bool returning = true,
++      consent = false,
++      busy = false,
++      loadingInterests = false;
++  String message = '', key = '', interestError = '';
++  late Set<String> origins = {
++    cat.airports.any((a) => a['id'] == 'ESH')
++        ? 'ESH'
++        : cat.airports.first['id'] as String,
++  };
++  late Set<String> destinations = {
++    cat.airports.any((a) => a['id'] == 'NQY')
++        ? 'NQY'
++        : cat.airports.firstWhere((a) => !origins.contains(a['id']))['id']
++              as String,
++  };
+   DateTime out = DateTime.now().add(const Duration(days: 1)),
+       back = DateTime.now().add(const Duration(days: 3));
+   final email = TextEditingController();
++  final formScroll = ScrollController();
++  final visited = <int>{0};
+   List<Json> interests = [];
++  int interestEpoch = 0, accountEpoch = 0;
++  void accountChanged() {
++    setState(() {
++      interestEpoch++;
++      accountEpoch++;
++      interests = [];
++      interestError = '';
++      loadingInterests = false;
++      visited.remove(1);
++      visited.remove(2);
++      email.clear();
++      consent = false;
++      key = '';
++      message = '';
++    });
++    if (tab == 1 || tab == 2) showTab(tab);
++  }
++
+   Catalog get cat => widget.catalog;
+   @override
+   void dispose() {
+     email.dispose();
++    formScroll.dispose();
+     super.dispose();
+   }
+ 
++  void change(VoidCallback action) => setState(() {
++    action();
++    key = '';
++    message = '';
++  });
+   Future<void> showTab(int n) async {
+-    setState(() => tab = n);
+-    if (n == 1) {
+-      try {
+-        final r = await widget.store.interests();
+-        if (mounted) setState(() => interests = r);
+-      } catch (e) {
+-        if (mounted) setState(() => message = e.toString());
++    FocusManager.instance.primaryFocus?.unfocus();
++    setState(() {
++      tab = n;
++      visited.add(n);
++    });
++    if (n == 1) await loadInterests();
++  }
++
++  Future<void> loadInterests() async {
++    final epoch = ++interestEpoch;
++    setState(() {
++      loadingInterests = true;
++      interestError = '';
++    });
++    try {
++      final r = await widget.store.interests();
++      if (mounted && epoch == interestEpoch) setState(() => interests = r);
++    } catch (e) {
++      if (mounted && epoch == interestEpoch) {
++        setState(() => interestError = e.toString());
++      }
++    } finally {
++      if (mounted && epoch == interestEpoch) {
++        setState(() => loadingInterests = false);
+       }
+     }
+   }
+ 
++  Future<void> select(bool departure) async {
++    final selected = await selectAirports(
++      context,
++      cat,
++      departure ? origins : destinations,
++      title: departure ? 'Departure airports' : 'Destination airports',
++      excluded: departure ? destinations : origins,
++    );
++    if (selected != null && mounted) {
++      change(() {
++        if (departure) {
++          origins = selected;
++        } else {
++          destinations = selected;
++        }
++      });
++    }
++  }
++
+   Future<void> pick(bool inbound) async {
+     final d = await showDatePicker(
+       context: context,
+@@ -168,23 +326,25 @@ class _LaunchHomeState extends State<LaunchHome> {
+       firstDate: inbound
+           ? DateUtils.dateOnly(out)
+           : DateUtils.dateOnly(DateTime.now()),
+-      lastDate: DateTime.now().add(const Duration(days: 730)),
++      lastDate: DateUtils.dateOnly(
++        DateTime.now().add(const Duration(days: 730)),
++      ),
+     );
+     if (d != null && mounted) {
+-      setState(() {
++      change(() {
+         if (inbound) {
+           back = d;
+         } else {
+           out = d;
+           if (back.isBefore(out)) back = out;
+         }
+-        key = '';
+       });
+     }
+   }
+ 
+   Future<void> submit() async {
+     if (busy) return;
++    FocusManager.instance.primaryFocus?.unfocus();
+     setState(() {
+       busy = true;
+       message = '';
+@@ -196,30 +356,38 @@ class _LaunchHomeState extends State<LaunchHome> {
+           'Enter your contact email and permission to contact you.',
+         );
+       }
+-      final l = {
+-        'from': from,
+-        'to': to,
+-        'date': dateText(out),
+-        'slot': slot == 4 ? null : slot,
+-      };
+-      final r = returning
+-          ? {
+-              'from': to,
+-              'to': from,
+-              'date': dateText(back),
+-              'slot': backSlot == 4 ? null : backSlot,
+-            }
++      final outward = <Json>[
++        for (final from in origins)
++          for (final to in destinations)
++            {
++              'from': from,
++              'to': to,
++              'date': dateText(out),
++              ...windowPayload(outWindows),
++            },
++      ];
++      final inbound = returning
++          ? <Json>[
++              for (final l in outward)
++                {
++                  'from': l['to'],
++                  'to': l['from'],
++                  'date': dateText(back),
++                  ...windowPayload(backWindows),
++                },
++            ]
+           : null;
+-      validateJourney(l, r, people);
++      validateInterestOptions(outward, inbound, people);
+       if (key.isEmpty) key = requestKey();
+       await widget.store.registerInterest(
+-        l,
+-        r,
++        outward,
++        inbound,
+         people,
+         key,
+         email.text.trim(),
+         consent,
+       );
++      if (!mounted) return;
+       key = '';
+       await showTab(1);
+     } catch (e) {
+@@ -229,347 +397,580 @@ class _LaunchHomeState extends State<LaunchHome> {
+     }
+   }
+ 
+-  Widget airport(String label, String v, ValueChanged<String?> onChange) =>
+-      DropdownButtonFormField<String>(
+-        key: ValueKey('$label:$v'),
+-        initialValue: v,
+-        isExpanded: true,
+-        decoration: InputDecoration(labelText: label),
+-        items: cat.airports
+-            .map(
+-              (a) => DropdownMenuItem(
+-                value: a['id'] as String,
+-                child: Text(
+-                  "${a['city']} · ${a['icao']}",
+-                  overflow: TextOverflow.ellipsis,
++  Widget airportField(bool departure) {
++    final selection = departure ? origins : destinations;
++    final c = Theme.of(context).colorScheme;
++    return Material(
++      color: c.surfaceContainerLow,
++      shape: RoundedRectangleBorder(
++        borderRadius: BorderRadius.circular(14),
++        side: BorderSide(color: c.outlineVariant),
++      ),
++      child: InkWell(
++        borderRadius: BorderRadius.circular(14),
++        onTap: busy ? null : () => select(departure),
++        child: Padding(
++          padding: const EdgeInsets.all(14),
++          child: Row(
++            children: [
++              CircleAvatar(
++                backgroundColor: c.secondaryContainer,
++                foregroundColor: c.onSecondaryContainer,
++                child: Icon(
++                  departure ? Icons.flight_takeoff : Icons.flight_land,
++                  size: 20,
+                 ),
+               ),
+-            )
+-            .toList(),
+-        onChanged: busy ? null : onChange,
+-      );
+-  Widget window(bool inbound) => DropdownButtonFormField<int>(
+-        initialValue: inbound ? backSlot : slot,
+-        isExpanded: true,
+-        decoration: const InputDecoration(labelText: 'Time window'),
+-        items: List.generate(
+-          5,
+-          (i) => DropdownMenuItem(
+-            value: i,
+-            child: Text(i == 4 ? 'Any window' : cat.slots[i]),
++              const SizedBox(width: 12),
++              Expanded(
++                child: Column(
++                  crossAxisAlignment: CrossAxisAlignment.start,
++                  children: [
++                    Text(
++                      departure ? 'From' : 'To',
++                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
++                    ),
++                    const SizedBox(height: 3),
++                    Text(
++                      selection.map(cat.city).join(', '),
++                      style: const TextStyle(
++                        fontWeight: FontWeight.w700,
++                        fontSize: 16,
++                      ),
++                    ),
++                    Text(
++                      selection.length == 1
++                          ? 'Tap to add alternatives'
++                          : '${selection.length} airports selected',
++                      style: TextStyle(color: c.onSurfaceVariant, fontSize: 12),
++                    ),
++                  ],
++                ),
++              ),
++              const Icon(Icons.chevron_right),
++            ],
+           ),
+         ),
+-        onChanged: busy
+-            ? null
+-            : (v) => setState(() {
+-                  if (inbound) {
+-                    backSlot = v!;
+-                  } else {
+-                    slot = v!;
+-                  }
+-                  key = '';
+-                }),
+-      );
+-  Widget dateRow(bool inbound) => Row(
+-        children: [
+-          Expanded(
+-            child: OutlinedButton.icon(
+-              onPressed: busy ? null : () => pick(inbound),
+-              icon: const Icon(Icons.calendar_today_outlined),
+-              label: Text(dateText(inbound ? back : out)),
++      ),
++    );
++  }
++
++  Widget tripDate(bool inbound) {
++    final l = MaterialLocalizations.of(context);
++    final value = inbound ? back : out;
++    final selected = inbound ? backWindows : outWindows;
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.start,
++      children: [
++        Text(
++          inbound ? 'Return' : 'Departure',
++          style: const TextStyle(fontWeight: FontWeight.w700),
++        ),
++        const SizedBox(height: 8),
++        OutlinedButton.icon(
++          onPressed: busy ? null : () => pick(inbound),
++          icon: const Icon(Icons.calendar_month_outlined),
++          label: Text(l.formatFullDate(value)),
++        ),
++        const SizedBox(height: 8),
++        Text(
++          multipleWindows
++              ? 'Choose one or more time windows'
++              : 'Choose a time window',
++        ),
++        Wrap(
++          spacing: 8,
++          runSpacing: 4,
++          children: [
++            for (final i in [4, 0, 1, 2, 3])
++              FilterChip(
++                label: Text(i == 4 ? 'Any time' : cat.slots[i]),
++                selected: i == 4 ? selected.isEmpty : selected.contains(i),
++                onSelected: busy
++                    ? null
++                    : (v) => change(() {
++                        if (i == 4) {
++                          selected.clear();
++                        } else if (!multipleWindows) {
++                          selected.clear();
++                          if (v) selected.add(i);
++                        } else if (v) {
++                          selected.add(i);
++                        } else {
++                          selected.remove(i);
++                        }
++                      }),
++              ),
++          ],
++        ),
++      ],
++    );
++  }
++
++  Widget search() {
++    final c = Theme.of(context).colorScheme;
++    return Column(
++      crossAxisAlignment: CrossAxisAlignment.stretch,
++      children: [
++        Container(
++          padding: const EdgeInsets.all(20),
++          decoration: BoxDecoration(
++            gradient: const LinearGradient(
++              colors: [Color(0xff14333a), Color(0xff086a56)],
++              begin: Alignment.topLeft,
++              end: Alignment.bottomRight,
+             ),
++            borderRadius: BorderRadius.circular(22),
+           ),
+-          const SizedBox(width: 8),
+-          Expanded(child: window(inbound)),
+-        ],
+-      );
+-  Widget search() => Column(
+-        crossAxisAlignment: CrossAxisAlignment.stretch,
+-        children: [
+-          Container(
+-            padding: const EdgeInsets.all(20),
+-            decoration: BoxDecoration(
+-              color: ink,
+-              borderRadius: BorderRadius.circular(20),
++          child: Column(
++            crossAxisAlignment: CrossAxisAlignment.start,
++            children: [
++              const Icon(Icons.travel_explore, color: mint, size: 26),
++              const SizedBox(height: 10),
++              const Text(
++                'Fly local. Fly together.',
++                style: TextStyle(
++                  color: Colors.white,
++                  fontWeight: FontWeight.w900,
++                  fontSize: 29,
++                  height: 1.12,
++                ),
++              ),
++              const SizedBox(height: 8),
++              const Text(
++                'Tell us where you want to go and help shape new regional routes.',
++                style: TextStyle(color: Colors.white, fontSize: 15),
++              ),
++              const SizedBox(height: 12),
++              TextButton.icon(
++                onPressed: busy ? null : () => showTab(3),
++                style: TextButton.styleFrom(foregroundColor: mint),
++                icon: const Icon(Icons.map_outlined),
++                label: const Text('Explore airports'),
++              ),
++            ],
++          ),
++        ),
++        const SizedBox(height: 14),
++        MobileSection(
++          title: 'Your journey',
++          icon: Icons.flight,
++          children: [
++            SegmentedButton<bool>(
++              segments: const [
++                ButtonSegment(value: true, label: Text('Return')),
++                ButtonSegment(value: false, label: Text('One way')),
++              ],
++              selected: {returning},
++              onSelectionChanged: busy
++                  ? null
++                  : (v) => change(() => returning = v.first),
+             ),
+-            child: Column(
+-              crossAxisAlignment: CrossAxisAlignment.start,
+-              children: [
+-                const Text(
+-                  'REGISTER YOUR INTEREST',
+-                  style: TextStyle(
+-                    color: mint,
+-                    fontWeight: FontWeight.bold,
+-                    letterSpacing: 1.5,
++            const SizedBox(height: 14),
++            airportField(true),
++            Align(
++              alignment: Alignment.centerRight,
++              child: TextButton.icon(
++                onPressed: busy
++                    ? null
++                    : () => change(() {
++                        final temp = origins;
++                        origins = destinations;
++                        destinations = temp;
++                      }),
++                icon: const Icon(Icons.swap_vert),
++                label: const Text('Swap airports'),
++              ),
++            ),
++            airportField(false),
++            const SizedBox(height: 14),
++            Text(
++              '${origins.length * destinations.length} route option${origins.length * destinations.length == 1 ? '' : 's'} · one interest request',
++              style: TextStyle(color: c.onSurfaceVariant),
++            ),
++            if (origins.length == 1 && destinations.length == 1)
++              ExpansionTile(
++                tilePadding: EdgeInsets.zero,
++                title: const Text('View route map'),
++                leading: const Icon(Icons.map_outlined),
++                children: [
++                  ClipRRect(
++                    borderRadius: BorderRadius.circular(12),
++                    child: SizedBox(
++                      height: 185,
++                      width: double.infinity,
++                      child: CustomPaint(
++                        painter: NetworkPainter(
++                          cat,
++                          origins.first,
++                          destinations.first,
++                        ),
++                      ),
++                    ),
+                   ),
+-                ),
+-                const SizedBox(height: 10),
+-                const Text(
+-                  'Fly local. Fly direct.\nFly together.',
+-                  style: TextStyle(
+-                    color: Colors.white,
+-                    fontSize: 38,
+-                    fontWeight: FontWeight.w900,
+-                    height: 1.03,
++                  const Padding(
++                    padding: EdgeInsets.all(8),
++                    child: Text('Reference map · not for navigation'),
++                  ),
++                ],
++              ),
++          ],
++        ),
++        MobileSection(
++          title: 'When are you travelling?',
++          icon: Icons.calendar_month_outlined,
++          children: [
++            tripDate(false),
++            if (returning) ...[
++              const Padding(
++                padding: EdgeInsets.symmetric(vertical: 12),
++                child: Divider(),
++              ),
++              tripDate(true),
++            ],
++            const Divider(height: 28),
++            Row(
++              children: [
++                Expanded(
++                  child: Column(
++                    crossAxisAlignment: CrossAxisAlignment.start,
++                    children: [
++                      const Text(
++                        'Passengers',
++                        style: TextStyle(fontWeight: FontWeight.w700),
++                      ),
++                      Text(
++                        people == 1 ? '1 traveller' : '$people travellers',
++                        style: TextStyle(color: c.onSurfaceVariant),
++                      ),
++                    ],
+                   ),
+                 ),
+-                const SizedBox(height: 8),
+-                const Text(
+-                  'Tell us where you want to fly. We’ll explore compatible aircraft and routes.',
+-                  style: TextStyle(color: Colors.white70),
++                IconButton.filledTonal(
++                  tooltip: 'Remove passenger',
++                  onPressed: busy || people == 1
++                      ? null
++                      : () => change(() => people--),
++                  icon: const Icon(Icons.remove),
+                 ),
+                 SizedBox(
+-                  height: 170,
+-                  width: double.infinity,
+-                  child: CustomPaint(painter: NetworkPainter(cat, from, to)),
++                  width: 34,
++                  child: Text(
++                    '$people',
++                    textAlign: TextAlign.center,
++                    style: const TextStyle(
++                      fontWeight: FontWeight.w800,
++                      fontSize: 18,
++                    ),
++                  ),
+                 ),
+-                const Text(
+-                  'UK airport reference network · Not for navigation',
+-                  style: TextStyle(color: Colors.white54, fontSize: 11),
++                IconButton.filledTonal(
++                  tooltip: 'Add passenger',
++                  onPressed: busy || people == 12
++                      ? null
++                      : () => change(() => people++),
++                  icon: const Icon(Icons.add),
+                 ),
+               ],
+             ),
+-          ),
+-          const SizedBox(height: 14),
+-          Card(
+-            child: Padding(
+-              padding: const EdgeInsets.all(18),
+-              child: Column(
+-                crossAxisAlignment: CrossAxisAlignment.stretch,
+-                children: [
+-                  const Text(
+-                    'Register travel interest',
+-                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+-                  ),
+-                  const SizedBox(height: 12),
+-                  SegmentedButton<bool>(
+-                    segments: const [
+-                      ButtonSegment(value: true, label: Text('Return')),
+-                      ButtonSegment(value: false, label: Text('One way')),
+-                    ],
+-                    selected: {returning},
+-                    onSelectionChanged: busy
+-                        ? null
+-                        : (v) => setState(() {
+-                              returning = v.first;
+-                              key = '';
+-                            }),
+-                  ),
+-                  const SizedBox(height: 14),
+-                  airport(
+-                    'From',
+-                    from,
+-                    (v) => setState(() {
+-                      from = v!;
+-                      key = '';
+-                    }),
+-                  ),
+-                  const SizedBox(height: 10),
+-                  airport(
+-                    'To',
+-                    to,
+-                    (v) => setState(() {
+-                      to = v!;
+-                      key = '';
+-                    }),
+-                  ),
+-                  const SizedBox(height: 14),
+-                  const Text('Departure'),
+-                  dateRow(false),
+-                  if (returning) ...[
+-                    const SizedBox(height: 12),
+-                    const Text('Return'),
+-                    dateRow(true),
+-                  ],
+-                  const SizedBox(height: 12),
+-                  DropdownButtonFormField<int>(
+-                    initialValue: people,
+-                    decoration: const InputDecoration(labelText: 'Passengers'),
+-                    items: List.generate(
+-                      12,
+-                      (i) => DropdownMenuItem(
+-                          value: i + 1, child: Text('${i + 1}')),
+-                    ),
+-                    onChanged: busy
+-                        ? null
+-                        : (v) => setState(() {
+-                              people = v!;
+-                              key = '';
+-                            }),
+-                  ),
+-                  const SizedBox(height: 12),
+-                  TextField(
+-                    controller: email,
+-                    enabled: !busy,
+-                    keyboardType: TextInputType.emailAddress,
+-                    decoration:
+-                        const InputDecoration(labelText: 'Contact email'),
+-                    onChanged: (_) => key = '',
+-                  ),
+-                  CheckboxListTile(
+-                    value: consent,
+-                    onChanged: busy
+-                        ? null
+-                        : (v) => setState(() {
+-                              consent = v ?? false;
+-                              key = '';
+-                            }),
+-                    title: const Text(
+-                      'FlyPool may contact me about this requested journey.',
+-                    ),
+-                  ),
+-                  const SizedBox(height: 10),
+-                  FilledButton(
+-                    onPressed: busy ? null : submit,
+-                    child: const Text('Register travel interest'),
+-                  ),
+-                  const SizedBox(height: 10),
+-                  const Text(
+-                    'No seat reservation, payment or identity documents. We’ll contact you if a route becomes viable.',
+-                  ),
+-                ],
++          ],
++        ),
++        MobileSection(
++          title: 'Stay in the loop',
++          icon: Icons.mail_outline,
++          description:
++              'We will only contact you about this journey if you agree.',
++          children: [
++            TextField(
++              controller: email,
++              enabled: !busy,
++              keyboardType: TextInputType.emailAddress,
++              autofillHints: const [AutofillHints.email],
++              textInputAction: TextInputAction.done,
++              decoration: const InputDecoration(
++                labelText: 'Contact email',
++                prefixIcon: Icon(Icons.alternate_email),
+               ),
++              onChanged: (_) {
++                key = '';
++              },
+             ),
++            const SizedBox(height: 8),
++            CheckboxListTile(
++              contentPadding: EdgeInsets.zero,
++              controlAffinity: ListTileControlAffinity.leading,
++              value: consent,
++              onChanged: busy
++                  ? null
++                  : (v) => change(() => consent = v ?? false),
++              title: const Text(
++                'FlyPool may contact me about this requested journey.',
++              ),
++            ),
++            if (message.isNotEmpty) ...[
++              MobileNotice(message, error: true),
++              const SizedBox(height: 12),
++            ],
++            FilledButton.icon(
++              onPressed: busy ? null : submit,
++              icon: busy
++                  ? const SizedBox(
++                      width: 18,
++                      height: 18,
++                      child: CircularProgressIndicator(strokeWidth: 2),
++                    )
++                  : const Icon(Icons.arrow_forward),
++              label: Text(busy ? 'Registering…' : 'Register travel interest'),
++            ),
++            const SizedBox(height: 12),
++            const MobileNotice(
++              'This is an expression of interest, not a flight booking. No payment or seat reservation.',
++            ),
++          ],
++        ),
++      ],
++    );
++  }
++
++  Future<void> withdraw(Json i) async {
++    final confirmed = await showDialog<bool>(
++      context: context,
++      builder: (context) => AlertDialog(
++        title: const Text('Withdraw travel interest?'),
++        content: const Text(
++          'This journey will no longer be included in your interests.',
++        ),
++        actions: [
++          TextButton(
++            onPressed: () => Navigator.pop(context, false),
++            child: const Text('Keep'),
++          ),
++          FilledButton(
++            onPressed: () => Navigator.pop(context, true),
++            child: const Text('Withdraw'),
+           ),
+         ],
+-      );
++      ),
++    );
++    if (confirmed != true || !mounted) return;
++    try {
++      await widget.store.withdrawInterest(i['id'] as String);
++      if (mounted) await loadInterests();
++    } catch (e) {
++      if (mounted) setState(() => interestError = e.toString());
++    }
++  }
++
+   Widget myInterests() => Column(
+-        crossAxisAlignment: CrossAxisAlignment.stretch,
++    crossAxisAlignment: CrossAxisAlignment.stretch,
++    children: [
++      Row(
+         children: [
+-          const Text(
+-            'My travel interests',
+-            style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+-          ),
+-          const SizedBox(height: 14),
+-          if (interests.isEmpty) const Text('No travel interests yet.'),
+-          for (final i in interests)
+-            Card(
+-              child: Padding(
+-                padding: const EdgeInsets.all(14),
+-                child: Column(
+-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+-                  children: [
+-                    Text(
+-                      interestRoute(cat, i['outbound']),
+-                      style: const TextStyle(
+-                        fontSize: 18,
+-                        fontWeight: FontWeight.bold,
+-                      ),
+-                    ),
+-                    Text(
+-                      "${interestDates(i['outbound'])} · ${i['passengers']} passenger(s)",
+-                    ),
+-                    if (i['inbound'] != null)
+-                      Text("Return: ${interestDates(i['inbound'])}"),
+-                    Text(
+-                      widget.store.mode == 'Local preview'
+-                          ? 'Saved in local memory only.'
+-                          : 'Interest registered. No seat or payment.',
+-                    ),
+-                    TextButton(
+-                      onPressed: () async {
+-                        try {
+-                          await widget.store
+-                              .withdrawInterest(i['id'] as String);
+-                          await showTab(1);
+-                        } catch (e) {
+-                          if (mounted) setState(() => message = e.toString());
+-                        }
+-                      },
+-                      child: const Text('Withdraw interest'),
+-                    ),
+-                  ],
+-                ),
+-              ),
++          Expanded(
++            child: Text(
++              'My travel interests',
++              style: Theme.of(
++                context,
++              ).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+             ),
+-        ],
+-      );
+-  @override
+-  Widget build(BuildContext context) => Scaffold(
+-        appBar: AppBar(
+-          title: const Text(
+-            'FlyPool',
+-            style: TextStyle(fontWeight: FontWeight.w900),
+           ),
+-          actions: [
+-            Padding(
+-              padding: const EdgeInsets.all(10),
+-              child: Chip(label: Text(widget.store.mode)),
++          IconButton(
++            tooltip: 'Refresh interests',
++            onPressed: loadingInterests ? null : loadInterests,
++            icon: const Icon(Icons.refresh),
++          ),
++        ],
++      ),
++      const SizedBox(height: 6),
++      const Text('Track your requests and withdraw them if your plans change.'),
++      const SizedBox(height: 16),
++      if (loadingInterests) const LinearProgressIndicator(),
++      if (interestError.isNotEmpty) MobileNotice(interestError, error: true),
++      if (!loadingInterests && interests.isEmpty && interestError.isEmpty)
++        MobileSection(
++          title: 'No interests yet',
++          icon: Icons.flight_takeoff,
++          description:
++              'Register a route to help us understand demand for regional flights.',
++          children: [
++            FilledButton(
++              onPressed: () => showTab(0),
++              child: const Text('Plan a journey'),
+             ),
+           ],
+         ),
+-        bottomNavigationBar: NavigationBar(
+-          selectedIndex: tab,
+-          onDestinationSelected: busy ? null : showTab,
+-          destinations: const [
+-            NavigationDestination(
+-              icon: Icon(Icons.flight_takeoff),
+-              label: 'Travel',
++      for (final i in interests)
++        MobileSection(
++          title: interestLegs(i['outbound']).length > 1
++              ? '${interestLegs(i['outbound']).length} route options'
++              : interestRoute(cat, i['outbound']),
++          icon: Icons.flight_takeoff,
++          children: [
++            if (interestLegs(i['outbound']).length > 1)
++              Text(interestRoute(cat, i['outbound'])),
++            Text(
++              '${interestDates(i['outbound'])} · ${i['passengers']} passenger(s)',
+             ),
+-            NavigationDestination(
+-                icon: Icon(Icons.list_alt), label: 'Interests'),
+-            NavigationDestination(icon: Icon(Icons.flight), label: 'Aircraft'),
+-            NavigationDestination(
+-              icon: Icon(Icons.map_outlined),
+-              label: 'Airports',
++            Text(interestTimeLabels(cat, i['outbound'])),
++            if (i['inbound'] != null) ...[
++              Text('Return: ${interestDates(i['inbound'])}'),
++              Text(interestTimeLabels(cat, i['inbound'])),
++            ],
++            const SizedBox(height: 10),
++            MobileNotice(
++              widget.store.mode == 'Local preview'
++                  ? 'Saved in local memory only.'
++                  : 'Interest registered. No seat or payment.',
+             ),
+-            NavigationDestination(
+-              icon: Icon(Icons.person_outline),
+-              label: 'Account',
++            TextButton(
++              onPressed: () => withdraw(i),
++              child: const Text('Withdraw interest'),
+             ),
+           ],
+         ),
+-        body: SafeArea(
+-          child: SingleChildScrollView(
+-            padding: const EdgeInsets.all(16),
+-            child: Center(
+-              child: ConstrainedBox(
+-                constraints: const BoxConstraints(maxWidth: 820),
+-                child: Column(
+-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+-                  children: [
+-                    if (tab == 0)
+-                      search()
+-                    else if (tab == 1)
+-                      myInterests()
+-                    else if (tab == 2)
+-                      OwnerPage(catalog: cat, store: widget.store)
+-                    else if (tab == 3)
+-                      AirportDirectory(
+-                        catalog: cat,
+-                        onUse: (id, departure) {
+-                          setState(() {
+-                            if (departure) {
+-                              from = id;
+-                            } else {
+-                              to = id;
+-                            }
+-                            key = '';
+-                            tab = 0;
+-                          });
+-                        },
+-                      )
+-                    else
+-                      AccountPage(store: widget.store),
+-                    if (busy) const LinearProgressIndicator(),
+-                    if (message.isNotEmpty)
+-                      Padding(
+-                        padding: const EdgeInsets.all(10),
+-                        child: Text(
+-                          message,
+-                          style: const TextStyle(color: Colors.red),
+-                        ),
+-                      ),
+-                    const SizedBox(height: 18),
+-                    const Text(
+-                      'Expressions of interest only · No bookings or payments',
+-                      textAlign: TextAlign.center,
+-                    ),
+-                  ],
++    ],
++  );
++
++  Widget page(int n) {
++    if (!visited.contains(n)) return const SizedBox.shrink();
++    return SingleChildScrollView(
++      key: PageStorageKey('flypool-tab-$n'),
++      controller: n == 0 ? formScroll : null,
++      padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
++      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
++      child: Center(
++        child: ConstrainedBox(
++          constraints: const BoxConstraints(maxWidth: 640),
++          child: switch (n) {
++            0 => search(),
++            1 => myInterests(),
++            2 => OwnerPage(
++              key: ValueKey(accountEpoch),
++              catalog: cat,
++              store: widget.store,
++            ),
++            3 => AirportDirectory(
++              catalog: cat,
++              onUse: (id, departure) {
++                change(() {
++                  final other = departure ? destinations : origins;
++                  if (other.contains(id)) {
++                    final alternate = (departure ? origins : destinations)
++                        .firstWhere(
++                          (value) => value != id,
++                          orElse: () =>
++                              cat.airports.firstWhere(
++                                    (a) => a['id'] != id,
++                                  )['id']
++                                  as String,
++                        );
++                    other.remove(id);
++                    if (other.isEmpty) other.add(alternate);
++                  }
++                  if (departure) {
++                    origins = {id};
++                  } else {
++                    destinations = {id};
++                  }
++                  tab = 0;
++                });
++                if (formScroll.hasClients) formScroll.jumpTo(0);
++              },
++            ),
++            _ => AccountPage(
++              store: widget.store,
++              settings: widget.settings,
++              onSettingsChanged: widget.onSettingsChanged,
++              onAccountChanged: accountChanged,
++            ),
++          },
++        ),
++      ),
++    );
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final scheme = Theme.of(context).colorScheme;
++    return Scaffold(
++      appBar: AppBar(
++        title: Row(
++          mainAxisSize: MainAxisSize.min,
++          children: [
++            Container(
++              padding: const EdgeInsets.all(7),
++              decoration: BoxDecoration(
++                color: scheme.primary,
++                borderRadius: BorderRadius.circular(10),
++              ),
++              child: Icon(
++                Icons.flight_takeoff,
++                color: scheme.onPrimary,
++                size: 20,
++              ),
++            ),
++            const SizedBox(width: 9),
++            const Text(
++              'FlyPool',
++              style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -.7),
++            ),
++          ],
++        ),
++        actions: [
++          Padding(
++            padding: const EdgeInsets.only(right: 14),
++            child: ConstrainedBox(
++              constraints: const BoxConstraints(maxWidth: 95),
++              child: Text(
++                widget.store.mode,
++                maxLines: 2,
++                overflow: TextOverflow.ellipsis,
++                style: TextStyle(
++                  color: scheme.onSurfaceVariant,
++                  fontSize: 11,
++                  fontWeight: FontWeight.w600,
+                 ),
+               ),
+             ),
+           ),
+-        ),
+-      );
++        ],
++      ),
++      bottomNavigationBar: NavigationBar(
++        selectedIndex: tab,
++        onDestinationSelected: busy ? null : showTab,
++        destinations: const [
++          NavigationDestination(
++            icon: Icon(Icons.flight_takeoff),
++            selectedIcon: Icon(Icons.flight_takeoff),
++            label: 'Travel',
++          ),
++          NavigationDestination(
++            icon: Icon(Icons.bookmark_outline),
++            selectedIcon: Icon(Icons.bookmark),
++            label: 'Interests',
++          ),
++          NavigationDestination(
++            icon: Icon(Icons.airplanemode_active),
++            selectedIcon: Icon(Icons.airplanemode_active),
++            label: 'Aircraft',
++          ),
++          NavigationDestination(
++            icon: Icon(Icons.map_outlined),
++            selectedIcon: Icon(Icons.map),
++            label: 'Airports',
++          ),
++          NavigationDestination(
++            icon: Icon(Icons.person_outline),
++            selectedIcon: Icon(Icons.person),
++            label: 'Account',
++          ),
++        ],
++      ),
++      body: SafeArea(
++        top: false,
++        bottom: false,
++        child: IndexedStack(index: tab, children: List.generate(5, page)),
++      ),
++    );
++  }
+ }
+diff --git a/flutter/lib/mobile_ui.dart b/flutter/lib/mobile_ui.dart
+new file mode 100644
+index 0000000..7ffb9fc
+--- /dev/null
++++ b/flutter/lib/mobile_ui.dart
+@@ -0,0 +1,333 @@
++import 'package:flutter/material.dart';
++import 'model.dart';
++
++const flyGreen = Color(0xff08785c);
++const flyInk = Color(0xff14333a);
++
++class MobileSettings {
++  final ThemeMode theme;
++  final double textScale;
++  final bool contrast, reducedMotion;
++  const MobileSettings({
++    this.theme = ThemeMode.system,
++    this.textScale = 1,
++    this.contrast = false,
++    this.reducedMotion = false,
++  });
++
++  MobileSettings copyWith({
++    ThemeMode? theme,
++    double? textScale,
++    bool? contrast,
++    bool? reducedMotion,
++  }) => MobileSettings(
++    theme: theme ?? this.theme,
++    textScale: textScale ?? this.textScale,
++    contrast: contrast ?? this.contrast,
++    reducedMotion: reducedMotion ?? this.reducedMotion,
++  );
++}
++
++ThemeData flyPoolTheme(Brightness brightness, {bool contrast = false}) {
++  final dark = brightness == Brightness.dark;
++  final scheme = ColorScheme.fromSeed(
++    seedColor: flyGreen,
++    brightness: brightness,
++    contrastLevel: contrast ? 0.75 : 0,
++    surface: dark ? const Color(0xff10282d) : Colors.white,
++  );
++  final border = OutlineInputBorder(
++    borderRadius: BorderRadius.circular(14),
++    borderSide: BorderSide(color: scheme.outlineVariant),
++  );
++  return ThemeData(
++    useMaterial3: true,
++    brightness: brightness,
++    colorScheme: scheme,
++    scaffoldBackgroundColor: dark
++        ? const Color(0xff0c1f24)
++        : const Color(0xffedf4f1),
++    appBarTheme: AppBarTheme(
++      backgroundColor: scheme.surface,
++      foregroundColor: scheme.onSurface,
++      surfaceTintColor: Colors.transparent,
++      elevation: 0,
++      centerTitle: false,
++    ),
++    cardTheme: CardThemeData(
++      color: scheme.surface,
++      surfaceTintColor: Colors.transparent,
++      elevation: 0,
++      margin: const EdgeInsets.only(bottom: 12),
++      shape: RoundedRectangleBorder(
++        borderRadius: BorderRadius.circular(20),
++        side: BorderSide(color: scheme.outlineVariant),
++      ),
++    ),
++    inputDecorationTheme: InputDecorationTheme(
++      filled: true,
++      fillColor: scheme.surfaceContainerLow,
++      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
++      border: border,
++      enabledBorder: border,
++      focusedBorder: border.copyWith(
++        borderSide: BorderSide(color: scheme.primary, width: 2),
++      ),
++    ),
++    filledButtonTheme: FilledButtonThemeData(
++      style: FilledButton.styleFrom(
++        minimumSize: const Size(0, 52),
++        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
++      ),
++    ),
++    outlinedButtonTheme: OutlinedButtonThemeData(
++      style: OutlinedButton.styleFrom(
++        minimumSize: const Size(0, 48),
++        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
++      ),
++    ),
++    navigationBarTheme: NavigationBarThemeData(
++      height: 72,
++      backgroundColor: scheme.surface,
++      surfaceTintColor: Colors.transparent,
++      indicatorColor: scheme.secondaryContainer,
++      labelTextStyle: const WidgetStatePropertyAll(
++        TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
++      ),
++    ),
++  );
++}
++
++class MobileSection extends StatelessWidget {
++  final String title;
++  final String? description;
++  final IconData? icon;
++  final List<Widget> children;
++  const MobileSection({
++    super.key,
++    required this.title,
++    this.description,
++    this.icon,
++    required this.children,
++  });
++  @override
++  Widget build(BuildContext context) => Card(
++    child: Padding(
++      padding: const EdgeInsets.all(18),
++      child: Column(
++        crossAxisAlignment: CrossAxisAlignment.stretch,
++        children: [
++          Row(
++            children: [
++              if (icon != null) ...[
++                Icon(icon, color: Theme.of(context).colorScheme.primary),
++                const SizedBox(width: 8),
++              ],
++              Expanded(
++                child: Text(
++                  title,
++                  style: Theme.of(
++                    context,
++                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800),
++                ),
++              ),
++            ],
++          ),
++          if (description != null) ...[
++            const SizedBox(height: 6),
++            Text(
++              description!,
++              style: TextStyle(
++                color: Theme.of(context).colorScheme.onSurfaceVariant,
++              ),
++            ),
++          ],
++          const SizedBox(height: 16),
++          ...children,
++        ],
++      ),
++    ),
++  );
++}
++
++class MobileNotice extends StatelessWidget {
++  final String text;
++  final bool error;
++  const MobileNotice(this.text, {super.key, this.error = false});
++  @override
++  Widget build(BuildContext context) {
++    final c = Theme.of(context).colorScheme;
++    return Semantics(
++      liveRegion: true,
++      child: Container(
++        padding: const EdgeInsets.all(14),
++        decoration: BoxDecoration(
++          color: error ? c.errorContainer : c.secondaryContainer,
++          borderRadius: BorderRadius.circular(14),
++        ),
++        child: Row(
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            Icon(
++              error ? Icons.error_outline : Icons.info_outline,
++              color: error ? c.onErrorContainer : c.onSecondaryContainer,
++              size: 20,
++            ),
++            const SizedBox(width: 10),
++            Expanded(
++              child: Text(
++                text,
++                style: TextStyle(
++                  color: error ? c.onErrorContainer : c.onSecondaryContainer,
++                ),
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
++
++Future<Set<String>?> selectAirports(
++  BuildContext context,
++  Catalog catalog,
++  Set<String> initial, {
++  required String title,
++  Set<String> excluded = const {},
++  int maximum = 6,
++  bool allowEmpty = false,
++}) {
++  return showModalBottomSheet<Set<String>>(
++    context: context,
++    isScrollControlled: true,
++    useSafeArea: true,
++    showDragHandle: true,
++    builder: (_) => _AirportPicker(
++      catalog: catalog,
++      initial: initial,
++      excluded: excluded,
++      maximum: maximum,
++      title: title,
++      allowEmpty: allowEmpty,
++    ),
++  );
++}
++
++class _AirportPicker extends StatefulWidget {
++  final Catalog catalog;
++  final Set<String> initial, excluded;
++  final int maximum;
++  final String title;
++  final bool allowEmpty;
++  const _AirportPicker({
++    required this.catalog,
++    required this.initial,
++    required this.excluded,
++    required this.maximum,
++    required this.title,
++    required this.allowEmpty,
++  });
++  @override
++  State<_AirportPicker> createState() => _AirportPickerState();
++}
++
++class _AirportPickerState extends State<_AirportPicker> {
++  late final Set<String> picked = Set.of(widget.initial);
++  String query = '';
++  @override
++  Widget build(BuildContext context) {
++    final q = query.trim().toLowerCase();
++    final airports = widget.catalog.airports
++        .where(
++          (a) =>
++              !widget.excluded.contains(a['id']) &&
++              "${a['name']} ${a['city']} ${a['icao']}".toLowerCase().contains(
++                q,
++              ),
++        )
++        .toList();
++    airports.sort(
++      (a, b) => (a['city'] as String).compareTo(b['city'] as String),
++    );
++    return Padding(
++      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
++      child: FractionallySizedBox(
++        heightFactor: .86,
++        child: Column(
++          crossAxisAlignment: CrossAxisAlignment.stretch,
++          children: [
++            Padding(
++              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
++              child: Column(
++                crossAxisAlignment: CrossAxisAlignment.start,
++                children: [
++                  Text(
++                    widget.title,
++                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
++                      fontWeight: FontWeight.w800,
++                    ),
++                  ),
++                  const SizedBox(height: 5),
++                  Text(
++                    '${picked.length} selected · choose up to ${widget.maximum}',
++                  ),
++                  const SizedBox(height: 12),
++                  TextField(
++                    onChanged: (v) => setState(() => query = v),
++                    decoration: const InputDecoration(
++                      prefixIcon: Icon(Icons.search),
++                      hintText: 'Search town, airport or ICAO',
++                    ),
++                  ),
++                ],
++              ),
++            ),
++            Expanded(
++              child: airports.isEmpty
++                  ? const Center(child: Text('No matching airports'))
++                  : ListView.builder(
++                      itemCount: airports.length,
++                      itemBuilder: (_, i) {
++                        final a = airports[i], id = airports[i]['id'] as String;
++                        return CheckboxListTile(
++                          title: Text(
++                            a['city'] as String,
++                            style: const TextStyle(fontWeight: FontWeight.w600),
++                          ),
++                          subtitle: Text('${a['name']} · ${a['icao']}'),
++                          value: picked.contains(id),
++                          onChanged:
++                              picked.contains(id) ||
++                                  widget.maximum == 1 ||
++                                  picked.length < widget.maximum
++                              ? (v) => setState(() {
++                                  if (v == true) {
++                                    if (widget.maximum == 1) picked.clear();
++                                    picked.add(id);
++                                  } else {
++                                    picked.remove(id);
++                                  }
++                                })
++                              : null,
++                          controlAffinity: ListTileControlAffinity.trailing,
++                        );
++                      },
++                    ),
++            ),
++            Padding(
++              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
++              child: FilledButton(
++                onPressed: picked.isEmpty && !widget.allowEmpty
++                    ? null
++                    : () => Navigator.pop(context, picked),
++                child: Text('Apply selection (${picked.length})'),
++              ),
++            ),
++          ],
++        ),
++      ),
++    );
++  }
++}
+diff --git a/flutter/lib/model.dart b/flutter/lib/model.dart
+index 3286ea0..8ff99be 100644
+--- a/flutter/lib/model.dart
++++ b/flutter/lib/model.dart
+@@ -18,9 +18,9 @@ class Catalog {
+   static Future<Catalog> load() async {
+     final j =
+         jsonDecode(await rootBundle.loadString('assets/catalog.json')) as Json;
+-    final d = jsonDecode(
+-      await rootBundle.loadString('assets/airport-directory.json'),
+-    ) as Json;
++    final d =
++        jsonDecode(await rootBundle.loadString('assets/airport-directory.json'))
++            as Json;
+     return Catalog(
+       (j['airports'] as List).cast<Json>(),
+       (j['slots'] as List).cast<String>(),
+@@ -29,10 +29,12 @@ class Catalog {
+     );
+   }
+ 
+-  String city(String id) => airports.firstWhere(
+-        (a) => a['id'] == id,
+-        orElse: () => {'city': id},
+-      )['city'] as String;
++  String city(String id) =>
++      airports.firstWhere(
++            (a) => a['id'] == id,
++            orElse: () => {'city': id},
++          )['city']
++          as String;
+ }
+ 
+ String dateText(DateTime d) =>
+@@ -74,10 +76,10 @@ Json reserveFlight(Json f, int n) {
+ 
+ String bookingStatus(List<Json> flights, [String? paymentStatus]) =>
+     flights.any((f) => f['status'] == 'cancelled')
+-        ? 'cancelled'
+-        : flights.every((f) => f['status'] == 'confirmed')
+-            ? (paymentStatus == 'sandbox_paid' ? 'sandbox_paid' : 'payment_due')
+-            : 'provisional';
++    ? 'cancelled'
++    : flights.every((f) => f['status'] == 'confirmed')
++    ? (paymentStatus == 'sandbox_paid' ? 'sandbox_paid' : 'payment_due')
++    : 'provisional';
+ String statusLabel(String s) =>
+     const {
+       'filling': 'Filling seats',
+@@ -105,6 +107,51 @@ void validateJourney(Json out, Json? back, int n) {
+   }
+ }
+ 
++// Mirrors the cloud interest contract: one to 36 alternatives in a single
++// expression of interest. Return options must mirror outward routes.
++void validateInterestOptions(List<Json> out, List<Json>? back, int people) {
++  if (out.isEmpty ||
++      out.length > 36 ||
++      (back != null && back.length != out.length)) {
++    throw Exception('Choose between 1 and 36 route options.');
++  }
++  for (var i = 0; i < out.length; i++) {
++    final outward = out[i], inbound = back?[i];
++    validateJourney(outward, inbound, people);
++    final ow = interestWindows(outward),
++        bw = inbound == null ? <int>[] : interestWindows(inbound);
++    if (inbound != null &&
++        outward['date'] == inbound['date'] &&
++        ow.isNotEmpty &&
++        bw.isNotEmpty &&
++        bw.any((b) => ow.any((o) => b <= o))) {
++      throw Exception(
++        'For a same-day return, every return window must follow the outward windows.',
++      );
++    }
++  }
++}
++
++List<int> interestWindows(Json l) {
++  if (l['slots'] is List) {
++    return (l['slots'] as List).whereType<int>().toSet().toList()..sort();
++  }
++  return l['slot'] is int ? [l['slot'] as int] : [];
++}
++
++String interestTimeLabels(Catalog catalog, dynamic value) => interestLegs(value)
++    .map((leg) {
++      final windows = interestWindows(leg);
++      return windows.isEmpty
++          ? 'Any time'
++          : windows
++                .where((w) => w >= 0 && w < catalog.slots.length)
++                .map((w) => catalog.slots[w])
++                .join(', ');
++    })
++    .toSet()
++    .join(' / ');
++
+ List<Json> interestLegs(dynamic value) {
+   if (value is Map) return [Map<String, dynamic>.from(value)];
+   if (value is List) {
+@@ -118,22 +165,23 @@ List<Json> interestLegs(dynamic value) {
+ 
+ String interestRoute(Catalog cat, dynamic value) {
+   final routes = interestLegs(value)
+-      .map((l) =>
+-          "${cat.city(l['from']?.toString() ?? 'Unknown')} → ${cat.city(l['to']?.toString() ?? 'Unknown')}")
++      .map(
++        (l) =>
++            "${cat.city(l['from']?.toString() ?? 'Unknown')} → ${cat.city(l['to']?.toString() ?? 'Unknown')}",
++      )
+       .toSet()
+       .toList();
+   return routes.isEmpty ? 'Unknown route' : routes.join(' / ');
+ }
+ 
+-String interestDates(dynamic value) => interestLegs(value)
+-    .map((l) => l['date']?.toString() ?? 'Unknown date')
+-    .toSet()
+-    .join(' / ');
++String interestDates(dynamic value) => interestLegs(
++  value,
++).map((l) => l['date']?.toString() ?? 'Unknown date').toSet().join(' / ');
+ List<String> preferredDestinations(Json a) => a['preferredDestinations'] is List
+     ? (a['preferredDestinations'] as List).whereType<String>().toList()
+     : a['preferredDestination'] is String && a['preferredDestination'] != ''
+-        ? [a['preferredDestination'] as String]
+-        : [];
++    ? [a['preferredDestination'] as String]
++    : [];
+ // Local preview only; cloud matching is authoritative.
+ List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
+   final unique = <String, Json>{};
+@@ -141,7 +189,7 @@ List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
+     if (i['contactConsent'] != true || i['contactEmail'] == null) continue;
+     for (final l in [
+       ...interestLegs(i['outbound']),
+-      ...interestLegs(i['inbound'])
++      ...interestLegs(i['inbound']),
+     ]) {
+       if ((l['date'] as String).compareTo(dateText(DateTime.now())) < 0) {
+         continue;
+@@ -173,8 +221,12 @@ List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
+       if (a['currentAirport'] != from && a['homeAirport'] != from) continue;
+       int best = 0, bestSlot = 0, contacts = 0;
+       for (final w in (a['windows'] as List).cast<int>()) {
+-        final candidates =
+-            ls.where((l) => l['slot'] == null || l['slot'] == w).toList();
++        final candidates = ls
++            .where(
++              (l) =>
++                  interestWindows(l).isEmpty || interestWindows(l).contains(w),
++            )
++            .toList();
+         final count = candidates.fold<int>(
+           0,
+           (sum, l) => sum + (l['passengers'] as int),
+diff --git a/flutter/lib/owner.dart b/flutter/lib/owner.dart
+index a870956..6986796 100644
+--- a/flutter/lib/owner.dart
++++ b/flutter/lib/owner.dart
+@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
+ 
+ import 'model.dart';
+ import 'store.dart';
++import 'mobile_ui.dart';
+ 
+ class OwnerPage extends StatefulWidget {
+   final Catalog catalog;
+@@ -27,8 +28,8 @@ class _OwnerPageState extends State<OwnerPage> {
+   String home = 'ESH', current = 'ESH', message = '';
+   Set<String> preferred = {};
+   int seats = 4;
+-  DateTime start = DateTime.now().add(const Duration(days: 1)),
+-      end = DateTime.now().add(const Duration(days: 31));
++  DateTime start = DateUtils.dateOnly(DateTime.now()),
++      end = DateTime(DateTime.now().year, DateTime.now().month + 2, 0);
+   Set<int> weekdays = {0, 1, 2, 3, 4, 5, 6}, windows = {0, 1, 2, 3};
+   bool locationConfirmed = false, contactConsent = false, busy = false;
+   List<Json> records = [], matches = [];
+@@ -62,19 +63,57 @@ class _OwnerPageState extends State<OwnerPage> {
+   }
+ 
+   Future<void> pickDate(bool isEnd) async {
+-    final value = await showDatePicker(
++    final now = DateUtils.dateOnly(DateTime.now());
++    final first = DateTime(now.year, now.month);
++    final months = List.generate(
++      24,
++      (i) => DateTime(first.year, first.month + i),
++    );
++    final current = isEnd ? end : start;
++    final value = await showModalBottomSheet<DateTime>(
+       context: context,
+-      initialDate: isEnd ? end : start,
+-      firstDate: DateUtils.dateOnly(DateTime.now()),
+-      lastDate: DateTime.now().add(const Duration(days: 730)),
++      useSafeArea: true,
++      showDragHandle: true,
++      builder: (context) => Column(
++        children: [
++          Padding(
++            padding: const EdgeInsets.all(12),
++            child: Text(
++              isEnd ? 'Available until' : 'Available from',
++              style: Theme.of(context).textTheme.titleLarge,
++            ),
++          ),
++          Expanded(
++            child: ListView(
++              children: [
++                for (final month in months)
++                  ListTile(
++                    title: Text(
++                      MaterialLocalizations.of(context).formatMonthYear(month),
++                    ),
++                    selected:
++                        month.year == current.year &&
++                        month.month == current.month,
++                    enabled:
++                        !isEnd ||
++                        !month.isBefore(DateTime(start.year, start.month)),
++                    onTap: () => Navigator.pop(context, month),
++                  ),
++              ],
++            ),
++          ),
++        ],
++      ),
+     );
+     if (value != null && mounted) {
+       setState(() {
+         if (isEnd) {
+-          end = value;
++          end = DateTime(value.year, value.month + 1, 0);
+         } else {
+-          start = value;
+-          if (end.isBefore(start)) end = start;
++          start = value.isBefore(now) ? now : value;
++          if (end.isBefore(start)) {
++            end = DateTime(start.year, start.month + 1, 0);
++          }
+         }
+       });
+     }
+@@ -128,92 +167,58 @@ class _OwnerPageState extends State<OwnerPage> {
+   }
+ 
+   Future<void> pickDestinations() async {
+-    final chosen = Set<String>.of(preferred);
+-    final result = await showDialog<Set<String>>(
+-      context: context,
+-      builder: (context) => StatefulBuilder(
+-        builder: (context, update) => AlertDialog(
+-          title: const Text('Preferred destinations'),
+-          content: SizedBox(
+-            width: 420,
+-            height: 360,
+-            child: ListView(
+-              children: [
+-                for (final a in widget.catalog.airports)
+-                  CheckboxListTile(
+-                    title: Text(a['city'] as String),
+-                    value: chosen.contains(a['id']),
+-                    onChanged: !chosen.contains(a['id']) && chosen.length >= 12
+-                        ? null
+-                        : (v) => update(() {
+-                              if (v == true) {
+-                                chosen.add(a['id'] as String);
+-                              } else {
+-                                chosen.remove(a['id']);
+-                              }
+-                            }),
+-                  ),
+-              ],
+-            ),
+-          ),
+-          actions: [
+-            TextButton(
+-              onPressed: () => Navigator.pop(context),
+-              child: const Text('Cancel'),
+-            ),
+-            FilledButton(
+-              onPressed: () => Navigator.pop(context, chosen),
+-              child: const Text('Apply'),
+-            ),
+-          ],
+-        ),
+-      ),
++    final result = await selectAirports(
++      context,
++      widget.catalog,
++      preferred,
++      title: 'Preferred destinations',
++      maximum: 12,
++      allowEmpty: true,
+     );
+     if (result != null && mounted) setState(() => preferred = result);
+   }
+ 
+   Widget input(String key, String label, {bool mandatory = true}) => Padding(
+-        padding: const EdgeInsets.only(bottom: 13),
+-        child: TextFormField(
+-          controller: fields[key],
+-          enabled: !busy,
+-          decoration: InputDecoration(labelText: label),
+-          keyboardType:
+-              key == 'email' ? TextInputType.emailAddress : TextInputType.text,
+-          validator: (v) {
+-            if (mandatory && (v == null || v.trim().isEmpty)) return 'Required';
+-            if (key == 'email' &&
+-                !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v ?? '')) {
+-              return 'Enter an email';
+-            }
+-            if (key == 'registration' &&
+-                !RegExp(r'^[A-Za-z0-9-]{2,20}$').hasMatch(v ?? '')) {
+-              return 'Check registration mark';
+-            }
+-            return null;
+-          },
+-        ),
+-      );
++    padding: const EdgeInsets.only(bottom: 13),
++    child: TextFormField(
++      controller: fields[key],
++      enabled: !busy,
++      decoration: InputDecoration(labelText: label),
++      keyboardType: key == 'email'
++          ? TextInputType.emailAddress
++          : TextInputType.text,
++      validator: (v) {
++        if (mandatory && (v == null || v.trim().isEmpty)) return 'Required';
++        if (key == 'email' &&
++            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v ?? '')) {
++          return 'Enter an email';
++        }
++        if (key == 'registration' &&
++            !RegExp(r'^[A-Za-z0-9-]{2,20}$').hasMatch(v ?? '')) {
++          return 'Check registration mark';
++        }
++        return null;
++      },
++    ),
++  );
+   Widget airport(String label, String value, ValueChanged<String?> change) =>
+       Padding(
+         padding: const EdgeInsets.only(bottom: 13),
+-        child: DropdownButtonFormField<String>(
+-          key: ValueKey('$label:$value'),
+-          initialValue: value,
+-          isExpanded: true,
+-          decoration: InputDecoration(labelText: label),
+-          items: widget.catalog.airports
+-              .map(
+-                (a) => DropdownMenuItem(
+-                  value: a['id'] as String,
+-                  child: Text(
+-                    "${a['city']} · ${a['icao']}",
+-                    overflow: TextOverflow.ellipsis,
+-                  ),
+-                ),
+-              )
+-              .toList(),
+-          onChanged: busy ? null : change,
++        child: OutlinedButton.icon(
++          onPressed: busy
++              ? null
++              : () async {
++                  final r = await selectAirports(
++                    context,
++                    widget.catalog,
++                    {value},
++                    title: label,
++                    maximum: 1,
++                  );
++                  if (r != null && mounted) change(r.first);
++                },
++          icon: const Icon(Icons.location_on_outlined),
++          label: Text('$label: ${widget.catalog.city(value)}'),
+         ),
+       );
+   String reportedAt(dynamic value) {
+@@ -241,277 +246,260 @@ class _OwnerPageState extends State<OwnerPage> {
+       windows = (r['windows'] as List).cast<int>().toSet();
+       locationConfirmed = false;
+       contactConsent = false;
+-      preferred = (r['preferredDestinations'] is List
+-              ? (r['preferredDestinations'] as List).whereType<String>()
+-              : [r['preferredDestination']].whereType<String>())
+-          .where(
+-            (id) =>
+-                id.isNotEmpty &&
+-                widget.catalog.airports.any((a) => a['id'] == id),
+-          )
+-          .toSet();
++      preferred =
++          (r['preferredDestinations'] is List
++                  ? (r['preferredDestinations'] as List).whereType<String>()
++                  : [r['preferredDestination']].whereType<String>())
++              .where(
++                (id) =>
++                    id.isNotEmpty &&
++                    widget.catalog.airports.any((a) => a['id'] == id),
++              )
++              .toSet();
+     });
+   }
+ 
+   @override
+   Widget build(BuildContext context) => Column(
+-        crossAxisAlignment: CrossAxisAlignment.stretch,
+-        children: [
+-          const Text(
+-            'Register your aircraft',
+-            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+-          ),
+-          const SizedBox(height: 6),
+-          const Text(
+-            'Private expression of interest. Aircraft are not bookable until a licensed operator and real offer are verified.',
+-          ),
+-          const SizedBox(height: 16),
+-          Card(
+-            child: Padding(
+-              padding: const EdgeInsets.all(18),
+-              child: Form(
+-                key: form,
+-                child: Column(
+-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+-                  children: [
+-                    const Text(
+-                      'Aircraft details',
+-                      style:
+-                          TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+-                    ),
+-                    const SizedBox(height: 14),
+-                    input('registration', 'Aircraft registration'),
+-                    input('aircraftType', 'Aircraft type'),
+-                    input('ownerName', 'Owner or representative'),
+-                    input('email', 'Contact email'),
+-                    input(
+-                      'operatorName',
+-                      'Licensed operator (optional)',
+-                      mandatory: false,
+-                    ),
+-                    input('aocNumber', 'AOC number (optional)',
+-                        mandatory: false),
+-                    DropdownButtonFormField<int>(
+-                      key: ValueKey(seats),
+-                      initialValue: seats,
+-                      decoration: const InputDecoration(
+-                        labelText: 'Passenger seats',
+-                      ),
+-                      items: List.generate(
+-                        12,
+-                        (i) => DropdownMenuItem(
+-                            value: i + 1, child: Text('${i + 1}')),
+-                      ),
+-                      onChanged:
+-                          busy ? null : (v) => setState(() => seats = v!),
+-                    ),
+-                    const SizedBox(height: 17),
+-                    const Text(
+-                      'Aircraft location',
+-                      style:
+-                          TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+-                    ),
+-                    const SizedBox(height: 10),
+-                    airport(
+-                        'Home airport', home, (v) => setState(() => home = v!)),
+-                    airport(
+-                      'Current airport',
+-                      current,
+-                      (v) => setState(() {
+-                        current = v!;
+-                        locationConfirmed = false;
+-                      }),
+-                    ),
+-                    CheckboxListTile(
+-                      contentPadding: EdgeInsets.zero,
+-                      value: locationConfirmed,
+-                      onChanged: busy
+-                          ? null
+-                          : (v) =>
+-                              setState(() => locationConfirmed = v ?? false),
+-                      title: const Text(
+-                        'I confirm the current airport is accurate.',
+-                      ),
+-                    ),
+-                    const Text(
+-                      'Self-reported airport location, not GPS tracking. Update by resubmitting.',
+-                    ),
+-                    const SizedBox(height: 20),
+-                    const Text(
+-                      'Availability',
+-                      style:
+-                          TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+-                    ),
+-                    const SizedBox(height: 10),
+-                    OutlinedButton.icon(
+-                      onPressed: busy ? null : pickDestinations,
+-                      icon: const Icon(Icons.flight_land),
+-                      label: Text(
+-                        preferred.isEmpty
+-                            ? 'Any destination'
+-                            : '${preferred.length} preferred destinations',
+-                      ),
+-                    ),
+-                    if (preferred.isNotEmpty)
+-                      Wrap(
+-                        spacing: 6,
+-                        children: preferred
+-                            .map(
+-                              (id) => InputChip(
+-                                label: Text(widget.catalog.city(id)),
+-                                onDeleted: busy
+-                                    ? null
+-                                    : () =>
+-                                        setState(() => preferred.remove(id)),
+-                              ),
+-                            )
+-                            .toList(),
+-                      ),
+-                    const SizedBox(height: 10),
+-                    Row(
+-                      children: [
+-                        Expanded(
+-                          child: OutlinedButton(
+-                            onPressed: busy ? null : () => pickDate(false),
+-                            child: Text('From ${dateText(start)}'),
+-                          ),
+-                        ),
+-                        const SizedBox(width: 8),
+-                        Expanded(
+-                          child: OutlinedButton(
+-                            onPressed: busy ? null : () => pickDate(true),
+-                            child: Text('Until ${dateText(end)}'),
+-                          ),
+-                        ),
+-                      ],
+-                    ),
+-                    const SizedBox(height: 12),
+-                    const Text('Days available'),
+-                    Wrap(
+-                      spacing: 6,
+-                      children: List.generate(
+-                        7,
+-                        (i) => FilterChip(
+-                          label: Text(
+-                            [
+-                              'Sun',
+-                              'Mon',
+-                              'Tue',
+-                              'Wed',
+-                              'Thu',
+-                              'Fri',
+-                              'Sat'
+-                            ][i],
++    crossAxisAlignment: CrossAxisAlignment.stretch,
++    children: [
++      const Text(
++        'Aircraft & availability',
++        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
++      ),
++      const SizedBox(height: 6),
++      const Text(
++        'Private expression of interest. Aircraft are not bookable until a licensed operator and real offer are verified.',
++      ),
++      const SizedBox(height: 16),
++      Card(
++        child: Padding(
++          padding: const EdgeInsets.all(18),
++          child: Form(
++            key: form,
++            child: Column(
++              crossAxisAlignment: CrossAxisAlignment.stretch,
++              children: [
++                const Text(
++                  'Aircraft details',
++                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
++                ),
++                const SizedBox(height: 14),
++                input('registration', 'Aircraft registration'),
++                input('aircraftType', 'Aircraft type'),
++                input('ownerName', 'Owner or representative'),
++                input('email', 'Contact email'),
++                input(
++                  'operatorName',
++                  'Licensed operator (optional)',
++                  mandatory: false,
++                ),
++                input('aocNumber', 'AOC number (optional)', mandatory: false),
++                DropdownButtonFormField<int>(
++                  key: ValueKey(seats),
++                  initialValue: seats,
++                  decoration: const InputDecoration(
++                    labelText: 'Passenger seats',
++                  ),
++                  items: List.generate(
++                    12,
++                    (i) =>
++                        DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
++                  ),
++                  onChanged: busy ? null : (v) => setState(() => seats = v!),
++                ),
++                const SizedBox(height: 17),
++                const Text(
++                  'Aircraft location',
++                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
++                ),
++                const SizedBox(height: 10),
++                airport('Home airport', home, (v) => setState(() => home = v!)),
++                airport(
++                  'Current airport',
++                  current,
++                  (v) => setState(() {
++                    current = v!;
++                    locationConfirmed = false;
++                  }),
++                ),
++                CheckboxListTile(
++                  contentPadding: EdgeInsets.zero,
++                  value: locationConfirmed,
++                  onChanged: busy
++                      ? null
++                      : (v) => setState(() => locationConfirmed = v ?? false),
++                  title: const Text(
++                    'I confirm the current airport is accurate.',
++                  ),
++                ),
++                const Text(
++                  'Self-reported airport location, not GPS tracking. Update by resubmitting.',
++                ),
++                const SizedBox(height: 20),
++                const Text(
++                  'Availability',
++                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
++                ),
++                const SizedBox(height: 10),
++                OutlinedButton.icon(
++                  onPressed: busy ? null : pickDestinations,
++                  icon: const Icon(Icons.flight_land),
++                  label: Text(
++                    preferred.isEmpty
++                        ? 'Any destination'
++                        : '${preferred.length} preferred destinations',
++                  ),
++                ),
++                if (preferred.isNotEmpty)
++                  Wrap(
++                    spacing: 6,
++                    children: preferred
++                        .map(
++                          (id) => InputChip(
++                            label: Text(widget.catalog.city(id)),
++                            onDeleted: busy
++                                ? null
++                                : () => setState(() => preferred.remove(id)),
+                           ),
+-                          selected: weekdays.contains(i),
+-                          onSelected: busy
+-                              ? null
+-                              : (v) => setState(() {
+-                                    if (v) {
+-                                      weekdays.add(i);
+-                                    } else {
+-                                      weekdays.remove(i);
+-                                    }
+-                                  }),
+-                        ),
+-                      ),
+-                    ),
+-                    const SizedBox(height: 12),
+-                    const Text('Time windows'),
+-                    Wrap(
+-                      spacing: 6,
+-                      children: List.generate(
+-                        4,
+-                        (i) => FilterChip(
+-                          label: Text(widget.catalog.slots[i]),
+-                          selected: windows.contains(i),
+-                          onSelected: busy
+-                              ? null
+-                              : (v) => setState(() {
+-                                    if (v) {
+-                                      windows.add(i);
+-                                    } else {
+-                                      windows.remove(i);
+-                                    }
+-                                  }),
+-                        ),
++                        )
++                        .toList(),
++                  ),
++                const SizedBox(height: 10),
++                OutlinedButton.icon(
++                  onPressed: busy ? null : () => pickDate(false),
++                  icon: const Icon(Icons.calendar_month_outlined),
++                  label: Text(
++                    'From ${MaterialLocalizations.of(context).formatMonthYear(start)}',
++                  ),
++                ),
++                const SizedBox(height: 8),
++                OutlinedButton.icon(
++                  onPressed: busy ? null : () => pickDate(true),
++                  icon: const Icon(Icons.calendar_month_outlined),
++                  label: Text(
++                    'Until ${MaterialLocalizations.of(context).formatMonthYear(end)}',
++                  ),
++                ),
++                const SizedBox(height: 12),
++                const Text('Days available'),
++                Wrap(
++                  spacing: 6,
++                  children: List.generate(
++                    7,
++                    (i) => FilterChip(
++                      label: Text(
++                        ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i],
+                       ),
+-                    ),
+-                    CheckboxListTile(
+-                      value: contactConsent,
+-                      onChanged: busy
++                      selected: weekdays.contains(i),
++                      onSelected: busy
+                           ? null
+-                          : (v) => setState(() => contactConsent = v ?? false),
+-                      title: const Text(
+-                        'FlyPool may contact me about potential routes and aircraft verification.',
+-                      ),
++                          : (v) => setState(() {
++                              if (v) {
++                                weekdays.add(i);
++                              } else {
++                                weekdays.remove(i);
++                              }
++                            }),
+                     ),
+-                    const SizedBox(height: 16),
+-                    FilledButton(
+-                      onPressed: busy ? null : submit,
+-                      child: const Text('Register aircraft interest'),
++                  ),
++                ),
++                const SizedBox(height: 12),
++                const Text('Time windows'),
++                Wrap(
++                  spacing: 6,
++                  children: List.generate(
++                    4,
++                    (i) => FilterChip(
++                      label: Text(widget.catalog.slots[i]),
++                      selected: windows.contains(i),
++                      onSelected: busy
++                          ? null
++                          : (v) => setState(() {
++                              if (v) {
++                                windows.add(i);
++                              } else {
++                                windows.remove(i);
++                              }
++                            }),
+                     ),
+-                    if (message.isNotEmpty) Text(message),
+-                  ],
++                  ),
+                 ),
+-              ),
+-            ),
+-          ),
+-          const SizedBox(height: 16),
+-          const Text(
+-            'Your registrations',
+-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+-          ),
+-          if (records.isEmpty) const Text('No aircraft registered.'),
+-          for (final r in records)
+-            Card(
+-              child: ListTile(
+-                title: Text("${r['registration']} · ${r['aircraftType']}"),
+-                subtitle: Text(
+-                  "Pending verification\nCurrent: ${widget.catalog.city(r['currentAirport'] as String)} (self-reported)\nReported: ${reportedAt(r['locationReportedAt'])}\n${r['startDate']} – ${r['endDate']}",
++                CheckboxListTile(
++                  value: contactConsent,
++                  onChanged: busy
++                      ? null
++                      : (v) => setState(() => contactConsent = v ?? false),
++                  title: const Text(
++                    'FlyPool may contact me about potential routes and aircraft verification.',
++                  ),
+                 ),
+-                isThreeLine: true,
+-                trailing: Row(
+-                  mainAxisSize: MainAxisSize.min,
+-                  children: [
+-                    IconButton(
+-                      icon: const Icon(Icons.edit),
+-                      onPressed: () => edit(r),
+-                      tooltip: 'Update registration',
+-                    ),
+-                    IconButton(
+-                      icon: const Icon(Icons.delete_outline),
+-                      onPressed: () async {
+-                        await widget.store.withdrawAircraft(r['id'] as String);
+-                        await load();
+-                      },
+-                      tooltip: 'Withdraw registration',
+-                    ),
+-                  ],
++                const SizedBox(height: 16),
++                FilledButton(
++                  onPressed: busy ? null : submit,
++                  child: const Text('Register aircraft interest'),
+                 ),
+-              ),
++                if (message.isNotEmpty) Text(message),
++              ],
+             ),
+-          const SizedBox(height: 20),
+-          const Text(
+-            'Potential route matches',
+-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+           ),
+-          const Text(
+-            'Only anonymised demand from at least three contacts in a compatible window. Not an allocation.',
+-          ),
+-          if (matches.isEmpty)
+-            const Text('No compatible demand currently meets the threshold.'),
+-          for (final m in matches)
+-            Card(
+-              child: ListTile(
+-                title: Text(
+-                  "${widget.catalog.city(m['from'] as String)} → ${widget.catalog.city(m['to'] as String)}",
++        ),
++      ),
++      const SizedBox(height: 16),
++      const Text(
++        'Your registrations',
++        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
++      ),
++      if (records.isEmpty) const Text('No aircraft registered.'),
++      for (final r in records)
++        Card(
++          child: ListTile(
++            title: Text("${r['registration']} · ${r['aircraftType']}"),
++            subtitle: Text(
++              "Pending verification\nCurrent: ${widget.catalog.city(r['currentAirport'] as String)} (self-reported)\nReported: ${reportedAt(r['locationReportedAt'])}\n${r['startDate']} – ${r['endDate']}",
++            ),
++            isThreeLine: true,
++            trailing: Row(
++              mainAxisSize: MainAxisSize.min,
++              children: [
++                IconButton(
++                  icon: const Icon(Icons.edit),
++                  onPressed: () => edit(r),
++                  tooltip: 'Update registration',
+                 ),
+-                subtitle: Text(
+-                  "${m['date']} · ${widget.catalog.slots[m['slot'] as int]} · ${m['interested']} interested · ${m['seats']} aircraft seats",
++                IconButton(
++                  icon: const Icon(Icons.delete_outline),
++                  onPressed: () async {
++                    await widget.store.withdrawAircraft(r['id'] as String);
++                    await load();
++                  },
++                  tooltip: 'Withdraw registration',
+                 ),
+-              ),
++              ],
+             ),
+-        ],
+-      );
++          ),
++        ),
++      const SizedBox(height: 20),
++      const Text(
++        'Potential route matches',
++        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
++      ),
++      const Text(
++        'Only anonymised demand from at least three contacts in a compatible window. Not an allocation.',
++      ),
++      if (matches.isEmpty)
++        const Text('No compatible demand currently meets the threshold.'),
++      for (final m in matches)
++        Card(
++          child: ListTile(
++            title: Text(
++              "${widget.catalog.city(m['from'] as String)} → ${widget.catalog.city(m['to'] as String)}",
++            ),
++            subtitle: Text(
++              "${m['date']} · ${widget.catalog.slots[m['slot'] as int]} · ${m['interested']} interested · ${m['seats']} aircraft seats",
++            ),
++          ),
++        ),
++    ],
++  );
+ }
+diff --git a/flutter/lib/store.dart b/flutter/lib/store.dart
+index e16b259..e1165c4 100644
+--- a/flutter/lib/store.dart
++++ b/flutter/lib/store.dart
+@@ -20,6 +20,10 @@ abstract class Store {
+   Future<void> signIn(String email, String password) async =>
+       throw Exception("Firebase is not configured.");
+   Future<void> logout() async => throw Exception("Firebase is not configured.");
++  Future<void> resetPassword(String email) async =>
++      throw Exception("Password reset requires a connected account service.");
++  Future<void> updateProfile(String name) async =>
++      throw Exception("Profile editing requires a connected account service.");
+   Future<void> resendEmail() async =>
+       throw Exception("Firebase is not configured.");
+   Future<Json> beginIdentity() async =>
+@@ -27,8 +31,8 @@ abstract class Store {
+   Future<Json?> flight(Json leg);
+   Future<void> reserve(Json outbound, Json? inbound, int people, String key);
+   Future<void> registerInterest(
+-    Json outbound,
+-    Json? inbound,
++    List<Json> outbound,
++    List<Json>? inbound,
+     int people,
+     String key,
+     String email,
+@@ -53,10 +57,10 @@ class DemoStore extends Store {
+   String get mode => 'Local preview';
+   @override
+   Future<Json> account() async => {
+-        'status': 'not_connected',
+-        'email': null,
+-        'emailVerified': false,
+-      };
++    'status': 'not_connected',
++    'email': null,
++    'emailVerified': false,
++  };
+   @override
+   Future<Json?> flight(Json l) async => null;
+   @override
+@@ -65,18 +69,17 @@ class DemoStore extends Store {
+     Json? inbound,
+     int people,
+     String key,
+-  ) async =>
+-      throw Exception('No verified aircraft available.');
++  ) async => throw Exception('No verified aircraft available.');
+   @override
+   Future<void> registerInterest(
+-    Json out,
+-    Json? back,
++    List<Json> out,
++    List<Json>? back,
+     int n,
+     String key,
+     String email,
+     bool consent,
+   ) async {
+-    validateJourney(out, back, n);
++    validateInterestOptions(out, back, n);
+     if (!consent || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+       throw Exception('Contact email and consent are required.');
+     }
+@@ -151,8 +154,8 @@ class FirebaseStore extends Store {
+     final host = configuredHost.isNotEmpty
+         ? configuredHost
+         : Platform.isAndroid
+-            ? '10.0.2.2'
+-            : '127.0.0.1';
++        ? '10.0.2.2'
++        : '127.0.0.1';
+     if ([project, key, appId, sender].any((v) => v.isEmpty)) {
+       throw StateError(
+         'Firebase requires project ID, API key, platform app ID and messaging sender ID.',
+@@ -201,7 +204,11 @@ class FirebaseStore extends Store {
+     await auth.currentUser!.reload();
+     final u = auth.currentUser!;
+     await u.getIdToken(true);
+-    return {'email': u.email, 'emailVerified': u.emailVerified};
++    return {
++      'email': u.email,
++      'emailVerified': u.emailVerified,
++      'displayName': u.displayName,
++    };
+   }
+ 
+   @override
+@@ -226,6 +233,17 @@ class FirebaseStore extends Store {
+     await auth.signInAnonymously();
+   }
+ 
++  @override
++  Future<void> resetPassword(String email) =>
++      auth.sendPasswordResetEmail(email: email);
++
++  @override
++  Future<void> updateProfile(String name) async {
++    final user = auth.currentUser;
++    if (user == null || user.isAnonymous) throw StateError("Sign in first.");
++    await user.updateDisplayName(name);
++  }
++
+   @override
+   Future<void> resendEmail() async {
+     await auth.currentUser!.sendEmailVerification();
+@@ -261,8 +279,8 @@ class FirebaseStore extends Store {
+ 
+   @override
+   Future<void> registerInterest(
+-    Json out,
+-    Json? back,
++    List<Json> out,
++    List<Json>? back,
+     int people,
+     String key,
+     String email,
+@@ -298,8 +316,10 @@ class FirebaseStore extends Store {
+ 
+   @override
+   Future<List<Json>> interests() async {
+-    final s =
+-        await db.collection('interests').where('uid', isEqualTo: uid).get();
++    final s = await db
++        .collection('interests')
++        .where('uid', isEqualTo: uid)
++        .get();
+     return s.docs.map((d) => {...d.data(), 'id': d.id}).toList();
+   }
+ 
+@@ -319,8 +339,10 @@ class FirebaseStore extends Store {
+ 
+   @override
+   Future<List<Json>> bookings() async {
+-    final ss =
+-        await db.collection('bookings').where('uid', isEqualTo: uid).get();
++    final ss = await db
++        .collection('bookings')
++        .where('uid', isEqualTo: uid)
++        .get();
+     return Future.wait(
+       ss.docs.map((d) async {
+         final b = d.data();
+diff --git a/flutter/pubspec.lock b/flutter/pubspec.lock
+index 9610acd..596ef53 100644
+--- a/flutter/pubspec.lock
++++ b/flutter/pubspec.lock
+@@ -105,6 +105,22 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.3.3"
++  ffi:
++    dependency: transitive
++    description:
++      name: ffi
++      sha256: "6d7fd89431262d8f3125e81b50d3847a091d846eafcd4fdb88dd06f36d705a45"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.2.0"
++  file:
++    dependency: transitive
++    description:
++      name: file
++      sha256: a3b4f84adafef897088c160faf7dfffb7696046cb13ae90b508c2cbc95d3b8d4
++      url: "https://pub.dev"
++    source: hosted
++    version: "7.0.1"
+   firebase_auth:
+     dependency: "direct main"
+     description:
+@@ -248,6 +264,38 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.9.1"
++  path_provider_linux:
++    dependency: transitive
++    description:
++      name: path_provider_linux
++      sha256: ecd7eae0db36b742336cf775faffc863214082b931525500eb28eb7e9fd4f498
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.2.3"
++  path_provider_platform_interface:
++    dependency: transitive
++    description:
++      name: path_provider_platform_interface
++      sha256: "484838772624c3a4b94f1e44a3e19897fee738f2d5c4ce448443b0417f7c9dda"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.1.3"
++  path_provider_windows:
++    dependency: transitive
++    description:
++      name: path_provider_windows
++      sha256: "55c8a9db8b7ff3c0daac6f1072388de2a5b340a7e3b3ce144bb3948f8a371cf3"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.3.1"
++  platform:
++    dependency: transitive
++    description:
++      name: platform
++      sha256: a36d119c13416516a7b5913fbe8af8531e11633d784c550b2125f76c758524ec
++      url: "https://pub.dev"
++    source: hosted
++    version: "3.2.0"
+   plugin_platform_interface:
+     dependency: transitive
+     description:
+@@ -256,6 +304,62 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "2.1.8"
++  shared_preferences:
++    dependency: "direct main"
++    description:
++      name: shared_preferences
++      sha256: c3025c5534b01739267eb7d76959bbc25a6d10f6988e1c2a3036940133dd10bf
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.5.5"
++  shared_preferences_android:
++    dependency: transitive
++    description:
++      name: shared_preferences_android
++      sha256: "1e12aafe408aa50da80edfd679a2a6bf63ba7ab37c7fa98286da459a757b3399"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.28"
++  shared_preferences_foundation:
++    dependency: transitive
++    description:
++      name: shared_preferences_foundation
++      sha256: "2ec3934efa51e46117f23031cc141b8fc878e8525b94ec1ea4f7f586cf1b47ea"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.5.7"
++  shared_preferences_linux:
++    dependency: transitive
++    description:
++      name: shared_preferences_linux
++      sha256: "580abfd40f415611503cae30adf626e6656dfb2f0cee8f465ece7b6defb40f2f"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.1"
++  shared_preferences_platform_interface:
++    dependency: transitive
++    description:
++      name: shared_preferences_platform_interface
++      sha256: "649dc798a33931919ea356c4305c2d1f81619ea6e92244070b520187b5140ef9"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.2"
++  shared_preferences_web:
++    dependency: transitive
++    description:
++      name: shared_preferences_web
++      sha256: c49bd060261c9a3f0ff445892695d6212ff603ef3115edbb448509d407600019
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.3"
++  shared_preferences_windows:
++    dependency: transitive
++    description:
++      name: shared_preferences_windows
++      sha256: "94ef0f72b2d71bc3e700e025db3710911bd51a71cefb65cc609dd0d9a982e3c1"
++      url: "https://pub.dev"
++    source: hosted
++    version: "2.4.1"
+   sky_engine:
+     dependency: transitive
+     description: flutter
+@@ -405,6 +509,14 @@ packages:
+       url: "https://pub.dev"
+     source: hosted
+     version: "1.1.2"
++  xdg_directories:
++    dependency: transitive
++    description:
++      name: xdg_directories
++      sha256: "7a3f37b05d989967cdddcbb571f1ea834867ae2faa29725fd085180e0883aa15"
++      url: "https://pub.dev"
++    source: hosted
++    version: "1.1.0"
+ sdks:
+   dart: ">=3.13.0 <4.0.0"
+-  flutter: ">=3.44.0"
++  flutter: ">=3.47.0"
+diff --git a/flutter/pubspec.yaml b/flutter/pubspec.yaml
+index fb186f6..679d825 100644
+--- a/flutter/pubspec.yaml
++++ b/flutter/pubspec.yaml
+@@ -7,6 +7,7 @@ environment:
+ dependencies:
+   flutter:
+     sdk: flutter
++  shared_preferences: ^2.5.5
+   url_launcher: ^6.3.1
+   firebase_core: ^3.15.2
+   firebase_auth: ^5.7.0
+diff --git a/flutter/test/directory_test.dart b/flutter/test/directory_test.dart
+index 030f8f2..0b08f7a 100644
+--- a/flutter/test/directory_test.dart
++++ b/flutter/test/directory_test.dart
+@@ -4,34 +4,42 @@ import 'package:skypool/airport_directory.dart';
+ import 'package:skypool/main.dart';
+ import 'package:skypool/store.dart';
+ import 'package:flutter/material.dart';
++import 'package:shared_preferences/shared_preferences.dart';
+ 
+ void main() {
+   TestWidgetsFlutterBinding.ensureInitialized();
++  setUp(() => SharedPreferences.setMockInitialValues({}));
+   test(
+-      'mobile directory uses web data but never exposes candidates as travel routes',
+-      () async {
+-    final c = await Catalog.load();
+-    expect(c.airports.length, 110);
+-    expect(c.directory.length, greaterThan(1000));
+-    expect(c.coastlines.any((a) => a['name'] == 'United Kingdom'), true);
+-    final strip =
+-        c.directory.firstWhere((a) => a['name'] == 'Swanborough Farm Airstrip');
+-    expect(strip['directoryOnly'], true);
+-    expect(c.airports.any((a) => a['id'] == strip['id']), false);
+-  });
++    'mobile directory uses web data but never exposes candidates as travel routes',
++    () async {
++      final c = await Catalog.load();
++      expect(c.airports.length, 110);
++      expect(c.directory.length, greaterThan(1000));
++      expect(c.coastlines.any((a) => a['name'] == 'United Kingdom'), true);
++      final strip = c.directory.firstWhere(
++        (a) => a['name'] == 'Swanborough Farm Airstrip',
++      );
++      expect(strip['directoryOnly'], true);
++      expect(c.airports.any((a) => a['id'] == strip['id']), false);
++    },
++  );
+   test('web multi-leg records display without crashing', () {
+     final c = Catalog([
+       {'id': 'ESH', 'city': 'Shoreham'},
+-      {'id': 'NQY', 'city': 'Newquay'}
++      {'id': 'NQY', 'city': 'Newquay'},
+     ], []);
+     expect(
+-        interestRoute(c, [
+-          {'from': 'ESH', 'to': 'NQY', 'date': '2027-01-01'}
+-        ]),
+-        'Shoreham → Newquay');
++      interestRoute(c, [
++        {'from': 'ESH', 'to': 'NQY', 'date': '2027-01-01'},
++      ]),
++      'Shoreham → Newquay',
++    );
+     expect(interestDates({'date': '2027-01-01'}), '2027-01-01');
+     validateJourney(
+-        {'from': 'ESH', 'to': 'NQY', 'date': '2027-01-01'}, null, 12);
++      {'from': 'ESH', 'to': 'NQY', 'date': '2027-01-01'},
++      null,
++      12,
++    );
+   });
+   testWidgets('airfield directory is accessible in app', (tester) async {
+     final c = (await tester.runAsync(Catalog.load))!;
+@@ -40,7 +48,15 @@ void main() {
+     await tester.pumpAndSettle();
+     expect(find.text('Explore UK airports'), findsOneWidget);
+     expect(find.byType(AirportDirectory), findsOneWidget);
+-    await tester.enterText(find.byType(TextField).first, 'Swanborough');
++    await tester.enterText(
++      find
++          .descendant(
++            of: find.byType(AirportDirectory),
++            matching: find.byType(TextField),
++          )
++          .first,
++      'Swanborough',
++    );
+     await tester.pumpAndSettle();
+     expect(find.text('Swanborough Farm Airstrip'), findsOneWidget);
+     await tester.ensureVisible(find.text('Swanborough Farm Airstrip'));
+diff --git a/flutter/test/mobile_flow_test.dart b/flutter/test/mobile_flow_test.dart
+new file mode 100644
+index 0000000..bb49ea8
+--- /dev/null
++++ b/flutter/test/mobile_flow_test.dart
+@@ -0,0 +1,101 @@
++import 'package:flutter/material.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
++import 'package:skypool/main.dart';
++import 'package:skypool/model.dart';
++import 'package:skypool/store.dart';
++
++Catalog fixture() => Catalog(
++  [
++    {'id': 'ESH', 'city': 'Shoreham', 'name': 'Brighton City', 'icao': 'EGKA'},
++    {
++      'id': 'NQY',
++      'city': 'Newquay',
++      'name': 'Cornwall Airport',
++      'icao': 'EGHQ',
++    },
++    {'id': 'BRS', 'city': 'Bristol', 'name': 'Bristol Airport', 'icao': 'EGGD'},
++  ],
++  ['Morning', 'Midday', 'Afternoon', 'Evening'],
++);
++
++void main() {
++  setUp(() => SharedPreferences.setMockInitialValues({}));
++
++  testWidgets(
++    'phone layout supports airport alternatives and account settings',
++    (tester) async {
++      tester.view.physicalSize = const Size(360, 780);
++      tester.view.devicePixelRatio = 1;
++      addTearDown(tester.view.resetPhysicalSize);
++      addTearDown(tester.view.resetDevicePixelRatio);
++      await tester.pumpWidget(SkyPool(catalog: fixture(), store: DemoStore()));
++      await tester.pumpAndSettle();
++      final from = find.text('Shoreham');
++      await tester.ensureVisible(from);
++      await tester.tap(from);
++      await tester.pumpAndSettle();
++      await tester.tap(find.text('Bristol'));
++      await tester.pumpAndSettle();
++      await tester.tap(find.text('Apply selection (2)'));
++      await tester.pumpAndSettle();
++      expect(
++        find.text('2 route options · one interest request'),
++        findsOneWidget,
++      );
++      await tester.tap(find.text('Account'));
++      await tester.pumpAndSettle();
++      expect(find.text('Forgot password?'), findsOneWidget);
++      final contrast = find.text('Higher contrast');
++      await tester.ensureVisible(contrast);
++      await tester.tap(contrast);
++      await tester.pumpAndSettle();
++      expect(tester.takeException(), isNull);
++      await tester.tap(find.text('Travel'));
++      await tester.pumpAndSettle();
++      expect(
++        find.text('2 route options · one interest request'),
++        findsOneWidget,
++      );
++    },
++  );
++
++  test(
++    'demo stores one interest with multiple routes and time windows',
++    () async {
++      final store = DemoStore();
++      final date = dateText(DateTime.now().add(const Duration(days: 1)));
++      final out = <Json>[
++        {
++          'from': 'ESH',
++          'to': 'NQY',
++          'date': date,
++          'slot': null,
++          'slots': [0, 2],
++        },
++        {
++          'from': 'BRS',
++          'to': 'NQY',
++          'date': date,
++          'slot': null,
++          'slots': [0, 2],
++        },
++      ];
++      await store.registerInterest(
++        out,
++        null,
++        2,
++        'test-key-123',
++        'test@example.invalid',
++        true,
++      );
++      final records = await store.interests();
++      expect(records.length, 1);
++      expect(interestLegs(records.single['outbound']).length, 2);
++      expect(
++        interestTimeLabels(fixture(), records.single['outbound']),
++        'Morning, Afternoon',
++      );
++    },
++  );
++}
+diff --git a/flutter/test/widget_test.dart b/flutter/test/widget_test.dart
+index 382e9c0..6b9f562 100644
+--- a/flutter/test/widget_test.dart
++++ b/flutter/test/widget_test.dart
+@@ -7,20 +7,17 @@
+ 
+ import 'package:flutter/material.dart';
+ import 'package:flutter_test/flutter_test.dart';
++import 'package:shared_preferences/shared_preferences.dart';
+ import 'package:skypool/main.dart';
+ import 'package:skypool/model.dart';
+ import 'package:skypool/store.dart';
+ 
+ void main() {
++  setUp(() => SharedPreferences.setMockInitialValues({}));
+   testWidgets('FlyPool launches successfully', (tester) async {
+     final catalog = (await tester.runAsync(Catalog.load))!;
+ 
+-    await tester.pumpWidget(
+-      SkyPool(
+-        catalog: catalog,
+-        store: DemoStore(),
+-      ),
+-    );
++    await tester.pumpWidget(SkyPool(catalog: catalog, store: DemoStore()));
+ 
+     await tester.pumpAndSettle();
+ 
+@@ -30,4 +27,4 @@ void main() {
+     expect(find.text('Airports'), findsOneWidget);
+     expect(tester.takeException(), isNull);
+   });
+-}
+\ No newline at end of file
++}
+diff --git a/functions/core.mjs b/functions/core.mjs
+index d518a21..48d77ed 100644
+--- a/functions/core.mjs
++++ b/functions/core.mjs
+@@ -28,7 +28,14 @@ export function validateRequest(input,today) {
+ // (one per selected origin/destination pair). Stored normalised as arrays.
+ export function validateInterest(input,today) {
+  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>12) throw Error('Choose 1–12 passengers.');
+- const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
++ const leg=l=>{
++  if(!l||Array.isArray(l))throw Error('Choose a journey.');
++  const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);
++  if(l.slots===undefined)return {...validated,slot:l.slot===null?null:validated.slot};
++  if(!Array.isArray(l.slots)||!l.slots.length||l.slots.length>slots.length||l.slots.some(s=>!Number.isInteger(s)||s<0||s>=slots.length))throw Error('Choose valid time windows.');
++  const selected=[...new Set(l.slots)].sort((a,b)=>a-b);
++  return {...validated,slot:selected.length===1?selected[0]:null,...(selected.length>1?{slots:selected}:{})};
++ };
+  const legs=(v)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>36)throw Error('Choose up to thirty-six routes (six origins × six destinations).');return {single,legs:list.map(leg)};};
+  const out=legs(input.outbound),inb=input.inbound?legs(input.inbound,out.legs.length):null;
+  const outbound=out.legs,inbound=inb?.legs||null;
+@@ -36,7 +43,9 @@ export function validateInterest(input,today) {
+   if(inbound.length!==outbound.length)throw Error('Return routes must mirror the outward routes.');
+   for(const [i,o] of outbound.entries()){
+    const back=inbound[i];
+-   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&o.slot!==null&&back.slot!==null&&back.slot<=o.slot))throw Error('Return must follow the outward journey.');
++   const windows=l=>l.slots??(l.slot===null?[]:[l.slot]);
++   const outWindows=windows(o),backWindows=windows(back);
++   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&outWindows.length&&backWindows.length&&Math.min(...backWindows)<=Math.max(...outWindows)))throw Error('For a same-day return, every selected return window must follow the outward windows.');
+   }
+  }
+  // Preserve the caller's shape: single legs stay single, multi-airport selections become arrays.
+diff --git a/functions/demand.mjs b/functions/demand.mjs
+index 4b0f97d..288a226 100644
+--- a/functions/demand.mjs
++++ b/functions/demand.mjs
+@@ -46,7 +46,10 @@ export function aggregateDemand(interests,now='0000-00-00'){
+   const key=[l.from,l.to,l.date].join('|');
+   const g=groups.get(key)||{from:l.from,to:l.to,date:l.date,people:0,requests:0,flexible:0,flexRequests:0,windows:[0,0,0,0],windowRequests:[0,0,0,0]};
+   g.people+=passengers;g.requests++;
+-  if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
++  if(Array.isArray(l.slots)&&l.slots.length){
++   // Alternative windows count once per route/day and once in each eligible window.
++   for(const w of new Set(l.slots))if(Number.isInteger(w)&&w>=0&&w<4){g.windows[w]+=passengers;g.windowRequests[w]++}
++  }else if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
+   groups.set(key,g);
+  }
+  return [...groups.values()].sort((a,b)=>b.people-a.people||a.date.localeCompare(b.date));
+diff --git a/test/mobile-windows.test.mjs b/test/mobile-windows.test.mjs
+new file mode 100644
+index 0000000..129338c
+--- /dev/null
++++ b/test/mobile-windows.test.mjs
+@@ -0,0 +1,35 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import {validateInterest} from '../functions/core.mjs';
++import {aggregateDemand, validatePassengerInterest} from '../functions/demand.mjs';
++
++const leg = {from:'ESH',to:'NQY',date:'2027-01-16',slot:null,slots:[0,2]};
++const request = (outbound=leg,inbound=null) => ({
++  outbound,inbound,passengers:2,contactEmail:'test@example.invalid',contactConsent:true
++});
++
++test('multi-window interest preserves options without duplicating journeys', () => {
++  const record=validatePassengerInterest(request([leg]),'2027-01-01');
++  assert.deepEqual(record.outbound[0].slots,[0,2]);
++  const [route]=aggregateDemand([{...record,status:'interest'}],'2027-01-01');
++  assert.equal(route.people,2);
++  assert.equal(route.requests,1);
++  assert.deepEqual(route.windows,[2,0,2,0]);
++  assert.deepEqual(route.windowRequests,[1,0,1,0]);
++  assert.equal(route.flexible,0);
++});
++test('single explicit slot and flexible legacy records retain their semantics', () => {
++  const old={...leg,slot:null};delete old.slots;
++  assert.equal(validateInterest(request(old)).outbound.slot,null);
++  const single=validateInterest(request({...leg,slots:[1]})).outbound;
++  assert.equal(single.slot,1);
++  assert.equal(single.slots,undefined);
++});
++test('invalid slots and impossible same-day returns are rejected', () => {
++  for (const slots of [[],[4],[0,'2'],[0,1,2,3,4]]) {
++    assert.throws(()=>validateInterest(request({...leg,slots})));
++  }
++  const back={from:'NQY',to:'ESH',date:leg.date,slot:null,slots:[1,3]};
++  assert.throws(()=>validateInterest(request(leg,back)));
++  assert.doesNotThrow(()=>validateInterest(request({...leg,slots:[0,1]},{...back,slots:[2,3]})));
++});
+diff --git a/web/src/core.mjs b/web/src/core.mjs
+index d518a21..48d77ed 100644
+--- a/web/src/core.mjs
++++ b/web/src/core.mjs
+@@ -28,7 +28,14 @@ export function validateRequest(input,today) {
+ // (one per selected origin/destination pair). Stored normalised as arrays.
+ export function validateInterest(input,today) {
+  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>12) throw Error('Choose 1–12 passengers.');
+- const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
++ const leg=l=>{
++  if(!l||Array.isArray(l))throw Error('Choose a journey.');
++  const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);
++  if(l.slots===undefined)return {...validated,slot:l.slot===null?null:validated.slot};
++  if(!Array.isArray(l.slots)||!l.slots.length||l.slots.length>slots.length||l.slots.some(s=>!Number.isInteger(s)||s<0||s>=slots.length))throw Error('Choose valid time windows.');
++  const selected=[...new Set(l.slots)].sort((a,b)=>a-b);
++  return {...validated,slot:selected.length===1?selected[0]:null,...(selected.length>1?{slots:selected}:{})};
++ };
+  const legs=(v)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>36)throw Error('Choose up to thirty-six routes (six origins × six destinations).');return {single,legs:list.map(leg)};};
+  const out=legs(input.outbound),inb=input.inbound?legs(input.inbound,out.legs.length):null;
+  const outbound=out.legs,inbound=inb?.legs||null;
+@@ -36,7 +43,9 @@ export function validateInterest(input,today) {
+   if(inbound.length!==outbound.length)throw Error('Return routes must mirror the outward routes.');
+   for(const [i,o] of outbound.entries()){
+    const back=inbound[i];
+-   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&o.slot!==null&&back.slot!==null&&back.slot<=o.slot))throw Error('Return must follow the outward journey.');
++   const windows=l=>l.slots??(l.slot===null?[]:[l.slot]);
++   const outWindows=windows(o),backWindows=windows(back);
++   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&outWindows.length&&backWindows.length&&Math.min(...backWindows)<=Math.max(...outWindows)))throw Error('For a same-day return, every selected return window must follow the outward windows.');
+   }
+  }
+  // Preserve the caller's shape: single legs stay single, multi-airport selections become arrays.
+diff --git a/web/src/demand.mjs b/web/src/demand.mjs
+index 4b0f97d..288a226 100644
+--- a/web/src/demand.mjs
++++ b/web/src/demand.mjs
+@@ -46,7 +46,10 @@ export function aggregateDemand(interests,now='0000-00-00'){
+   const key=[l.from,l.to,l.date].join('|');
+   const g=groups.get(key)||{from:l.from,to:l.to,date:l.date,people:0,requests:0,flexible:0,flexRequests:0,windows:[0,0,0,0],windowRequests:[0,0,0,0]};
+   g.people+=passengers;g.requests++;
+-  if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
++  if(Array.isArray(l.slots)&&l.slots.length){
++   // Alternative windows count once per route/day and once in each eligible window.
++   for(const w of new Set(l.slots))if(Number.isInteger(w)&&w>=0&&w<4){g.windows[w]+=passengers;g.windowRequests[w]++}
++  }else if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
+   groups.set(key,g);
+  }
+  return [...groups.values()].sort((a,b)=>b.people-a.people||a.date.localeCompare(b.date));
+diff --git a/web/src/main.mjs b/web/src/main.mjs
+index 311e5a9..33761a3 100644
+--- a/web/src/main.mjs
++++ b/web/src/main.mjs
+@@ -187,7 +187,7 @@ $('#bookingForm').onsubmit=async e=>{
+ function interestCard(i){
+  // Submissions store either a single leg or an array of legs (multi-airport selection).
+  const normLegs=v=>Array.isArray(v)?v:[v];
+- const legLine=(l,tag)=>`<p>${tag?tag+': ':''}${safe(label(l.from))} → ${safe(label(l.to))} · ${safe(l.date)} · ${l.slot===null?'Any window':slots[l.slot]}</p>`;
++ const legLine=(l,tag)=>`<p>${tag?tag+': ':''}${safe(label(l.from))} → ${safe(label(l.to))} · ${safe(l.date)} · ${Array.isArray(l.slots)?l.slots.map(w=>safe(slots[w])).join(', '):l.slot===null?'Any window':safe(slots[l.slot])}</p>`;
+  const outs=normLegs(i.outbound),backs=i.inbound?normLegs(i.inbound):null;
+  const heading=outs.length===1?`${safe(label(outs[0].from))} → ${safe(label(outs[0].to))}`:`${outs.length} route${outs.length>1?'s':''}${backs?` · ${backs.length}-leg return`:''}`;
+  return `<article class="panel booking"><div class="section-heading"><h2>${heading}</h2><span class="pill filling">Interest only</span></div>${outs.map(l=>legLine(l)).join('')}${backs?backs.map(l=>legLine(l,'Return')).join(''):''}<p>${i.passengers} passenger(s) per route</p><p class="info">No seats held or payment taken. ${store.mode==='Local preview'?'Saved locally only.':'We may contact you about this route.'}</p><button class="plain withdraw-interest" data-id="${safe(i.id)}">Withdraw interest</button></article>`}
