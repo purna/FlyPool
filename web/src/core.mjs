@@ -28,7 +28,14 @@ export function validateRequest(input,today) {
 // (one per selected origin/destination pair). Stored normalised as arrays.
 export function validateInterest(input,today) {
  if(!input||!Number.isInteger(input.passengers)||input.passengers<1||input.passengers>12) throw Error('Choose 1–12 passengers.');
- const leg=l=>{if(!l||Array.isArray(l))throw Error('Choose a journey.');const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);return {...validated,slot:l.slot===null?null:validated.slot};};
+ const leg=l=>{
+  if(!l||Array.isArray(l))throw Error('Choose a journey.');
+  const validated=validateLeg({...l,slot:l.slot===null?0:l.slot},today);
+  if(l.slots===undefined)return {...validated,slot:l.slot===null?null:validated.slot};
+  if(!Array.isArray(l.slots)||!l.slots.length||l.slots.length>slots.length||l.slots.some(s=>!Number.isInteger(s)||s<0||s>=slots.length))throw Error('Choose valid time windows.');
+  const selected=[...new Set(l.slots)].sort((a,b)=>a-b);
+  return {...validated,slot:selected.length===1?selected[0]:null,...(selected.length>1?{slots:selected}:{})};
+ };
  const legs=(v)=>{const single=!Array.isArray(v);const list=single?[v]:v;if(!list.length||list.length>36)throw Error('Choose up to thirty-six routes (six origins × six destinations).');return {single,legs:list.map(leg)};};
  const out=legs(input.outbound),inb=input.inbound?legs(input.inbound,out.legs.length):null;
  const outbound=out.legs,inbound=inb?.legs||null;
@@ -36,7 +43,9 @@ export function validateInterest(input,today) {
   if(inbound.length!==outbound.length)throw Error('Return routes must mirror the outward routes.');
   for(const [i,o] of outbound.entries()){
    const back=inbound[i];
-   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&o.slot!==null&&back.slot!==null&&back.slot<=o.slot))throw Error('Return must follow the outward journey.');
+   const windows=l=>l.slots??(l.slot===null?[]:[l.slot]);
+   const outWindows=windows(o),backWindows=windows(back);
+   if(back.from!==o.to||back.to!==o.from||back.date<o.date||(back.date===o.date&&outWindows.length&&backWindows.length&&Math.min(...backWindows)<=Math.max(...outWindows)))throw Error('For a same-day return, every selected return window must follow the outward windows.');
   }
  }
  // Preserve the caller's shape: single legs stay single, multi-airport selections become arrays.

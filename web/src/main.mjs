@@ -187,7 +187,7 @@ $('#bookingForm').onsubmit=async e=>{
 function interestCard(i){
  // Submissions store either a single leg or an array of legs (multi-airport selection).
  const normLegs=v=>Array.isArray(v)?v:[v];
- const legLine=(l,tag)=>`<p>${tag?tag+': ':''}${safe(label(l.from))} → ${safe(label(l.to))} · ${safe(l.date)} · ${l.slot===null?'Any window':slots[l.slot]}</p>`;
+ const legLine=(l,tag)=>`<p>${tag?tag+': ':''}${safe(label(l.from))} → ${safe(label(l.to))} · ${safe(l.date)} · ${Array.isArray(l.slots)?l.slots.map(w=>safe(slots[w])).join(', '):l.slot===null?'Any window':safe(slots[l.slot])}</p>`;
  const outs=normLegs(i.outbound),backs=i.inbound?normLegs(i.inbound):null;
  const heading=outs.length===1?`${safe(label(outs[0].from))} → ${safe(label(outs[0].to))}`:`${outs.length} route${outs.length>1?'s':''}${backs?` · ${backs.length}-leg return`:''}`;
  return `<article class="panel booking"><div class="section-heading"><h2>${heading}</h2><span class="pill filling">Interest only</span></div>${outs.map(l=>legLine(l)).join('')}${backs?backs.map(l=>legLine(l,'Return')).join(''):''}<p>${i.passengers} passenger(s) per route</p><p class="info">No seats held or payment taken. ${store.mode==='Local preview'?'Saved locally only.':'We may contact you about this route.'}</p><button class="plain withdraw-interest" data-id="${safe(i.id)}">Withdraw interest</button></article>`}

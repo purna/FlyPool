@@ -20,6 +20,10 @@ abstract class Store {
   Future<void> signIn(String email, String password) async =>
       throw Exception("Firebase is not configured.");
   Future<void> logout() async => throw Exception("Firebase is not configured.");
+  Future<void> resetPassword(String email) async =>
+      throw Exception("Password reset requires a connected account service.");
+  Future<void> updateProfile(String name) async =>
+      throw Exception("Profile editing requires a connected account service.");
   Future<void> resendEmail() async =>
       throw Exception("Firebase is not configured.");
   Future<Json> beginIdentity() async =>
@@ -27,8 +31,8 @@ abstract class Store {
   Future<Json?> flight(Json leg);
   Future<void> reserve(Json outbound, Json? inbound, int people, String key);
   Future<void> registerInterest(
-    Json outbound,
-    Json? inbound,
+    List<Json> outbound,
+    List<Json>? inbound,
     int people,
     String key,
     String email,
@@ -53,10 +57,10 @@ class DemoStore extends Store {
   String get mode => 'Local preview';
   @override
   Future<Json> account() async => {
-        'status': 'not_connected',
-        'email': null,
-        'emailVerified': false,
-      };
+    'status': 'not_connected',
+    'email': null,
+    'emailVerified': false,
+  };
   @override
   Future<Json?> flight(Json l) async => null;
   @override
@@ -65,18 +69,17 @@ class DemoStore extends Store {
     Json? inbound,
     int people,
     String key,
-  ) async =>
-      throw Exception('No verified aircraft available.');
+  ) async => throw Exception('No verified aircraft available.');
   @override
   Future<void> registerInterest(
-    Json out,
-    Json? back,
+    List<Json> out,
+    List<Json>? back,
     int n,
     String key,
     String email,
     bool consent,
   ) async {
-    validateJourney(out, back, n);
+    validateInterestOptions(out, back, n);
     if (!consent || !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
       throw Exception('Contact email and consent are required.');
     }
@@ -151,8 +154,8 @@ class FirebaseStore extends Store {
     final host = configuredHost.isNotEmpty
         ? configuredHost
         : Platform.isAndroid
-            ? '10.0.2.2'
-            : '127.0.0.1';
+        ? '10.0.2.2'
+        : '127.0.0.1';
     if ([project, key, appId, sender].any((v) => v.isEmpty)) {
       throw StateError(
         'Firebase requires project ID, API key, platform app ID and messaging sender ID.',
@@ -201,7 +204,11 @@ class FirebaseStore extends Store {
     await auth.currentUser!.reload();
     final u = auth.currentUser!;
     await u.getIdToken(true);
-    return {'email': u.email, 'emailVerified': u.emailVerified};
+    return {
+      'email': u.email,
+      'emailVerified': u.emailVerified,
+      'displayName': u.displayName,
+    };
   }
 
   @override
@@ -224,6 +231,17 @@ class FirebaseStore extends Store {
   Future<void> logout() async {
     await auth.signOut();
     await auth.signInAnonymously();
+  }
+
+  @override
+  Future<void> resetPassword(String email) =>
+      auth.sendPasswordResetEmail(email: email);
+
+  @override
+  Future<void> updateProfile(String name) async {
+    final user = auth.currentUser;
+    if (user == null || user.isAnonymous) throw StateError("Sign in first.");
+    await user.updateDisplayName(name);
   }
 
   @override
@@ -261,8 +279,8 @@ class FirebaseStore extends Store {
 
   @override
   Future<void> registerInterest(
-    Json out,
-    Json? back,
+    List<Json> out,
+    List<Json>? back,
     int people,
     String key,
     String email,
@@ -298,8 +316,10 @@ class FirebaseStore extends Store {
 
   @override
   Future<List<Json>> interests() async {
-    final s =
-        await db.collection('interests').where('uid', isEqualTo: uid).get();
+    final s = await db
+        .collection('interests')
+        .where('uid', isEqualTo: uid)
+        .get();
     return s.docs.map((d) => {...d.data(), 'id': d.id}).toList();
   }
 
@@ -319,8 +339,10 @@ class FirebaseStore extends Store {
 
   @override
   Future<List<Json>> bookings() async {
-    final ss =
-        await db.collection('bookings').where('uid', isEqualTo: uid).get();
+    final ss = await db
+        .collection('bookings')
+        .where('uid', isEqualTo: uid)
+        .get();
     return Future.wait(
       ss.docs.map((d) async {
         final b = d.data();

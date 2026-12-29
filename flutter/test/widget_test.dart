@@ -7,20 +7,17 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:skypool/main.dart';
 import 'package:skypool/model.dart';
 import 'package:skypool/store.dart';
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets('FlyPool launches successfully', (tester) async {
     final catalog = (await tester.runAsync(Catalog.load))!;
 
-    await tester.pumpWidget(
-      SkyPool(
-        catalog: catalog,
-        store: DemoStore(),
-      ),
-    );
+    await tester.pumpWidget(SkyPool(catalog: catalog, store: DemoStore()));
 
     await tester.pumpAndSettle();
 

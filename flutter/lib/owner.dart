@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'model.dart';
 import 'store.dart';
+import 'mobile_ui.dart';
 
 class OwnerPage extends StatefulWidget {
   final Catalog catalog;
@@ -27,8 +28,8 @@ class _OwnerPageState extends State<OwnerPage> {
   String home = 'ESH', current = 'ESH', message = '';
   Set<String> preferred = {};
   int seats = 4;
-  DateTime start = DateTime.now().add(const Duration(days: 1)),
-      end = DateTime.now().add(const Duration(days: 31));
+  DateTime start = DateUtils.dateOnly(DateTime.now()),
+      end = DateTime(DateTime.now().year, DateTime.now().month + 2, 0);
   Set<int> weekdays = {0, 1, 2, 3, 4, 5, 6}, windows = {0, 1, 2, 3};
   bool locationConfirmed = false, contactConsent = false, busy = false;
   List<Json> records = [], matches = [];
@@ -62,19 +63,57 @@ class _OwnerPageState extends State<OwnerPage> {
   }
 
   Future<void> pickDate(bool isEnd) async {
-    final value = await showDatePicker(
+    final now = DateUtils.dateOnly(DateTime.now());
+    final first = DateTime(now.year, now.month);
+    final months = List.generate(
+      24,
+      (i) => DateTime(first.year, first.month + i),
+    );
+    final current = isEnd ? end : start;
+    final value = await showModalBottomSheet<DateTime>(
       context: context,
-      initialDate: isEnd ? end : start,
-      firstDate: DateUtils.dateOnly(DateTime.now()),
-      lastDate: DateTime.now().add(const Duration(days: 730)),
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              isEnd ? 'Available until' : 'Available from',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              children: [
+                for (final month in months)
+                  ListTile(
+                    title: Text(
+                      MaterialLocalizations.of(context).formatMonthYear(month),
+                    ),
+                    selected:
+                        month.year == current.year &&
+                        month.month == current.month,
+                    enabled:
+                        !isEnd ||
+                        !month.isBefore(DateTime(start.year, start.month)),
+                    onTap: () => Navigator.pop(context, month),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
     if (value != null && mounted) {
       setState(() {
         if (isEnd) {
-          end = value;
+          end = DateTime(value.year, value.month + 1, 0);
         } else {
-          start = value;
-          if (end.isBefore(start)) end = start;
+          start = value.isBefore(now) ? now : value;
+          if (end.isBefore(start)) {
+            end = DateTime(start.year, start.month + 1, 0);
+          }
         }
       });
     }
@@ -128,92 +167,58 @@ class _OwnerPageState extends State<OwnerPage> {
   }
 
   Future<void> pickDestinations() async {
-    final chosen = Set<String>.of(preferred);
-    final result = await showDialog<Set<String>>(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, update) => AlertDialog(
-          title: const Text('Preferred destinations'),
-          content: SizedBox(
-            width: 420,
-            height: 360,
-            child: ListView(
-              children: [
-                for (final a in widget.catalog.airports)
-                  CheckboxListTile(
-                    title: Text(a['city'] as String),
-                    value: chosen.contains(a['id']),
-                    onChanged: !chosen.contains(a['id']) && chosen.length >= 12
-                        ? null
-                        : (v) => update(() {
-                              if (v == true) {
-                                chosen.add(a['id'] as String);
-                              } else {
-                                chosen.remove(a['id']);
-                              }
-                            }),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, chosen),
-              child: const Text('Apply'),
-            ),
-          ],
-        ),
-      ),
+    final result = await selectAirports(
+      context,
+      widget.catalog,
+      preferred,
+      title: 'Preferred destinations',
+      maximum: 12,
+      allowEmpty: true,
     );
     if (result != null && mounted) setState(() => preferred = result);
   }
 
   Widget input(String key, String label, {bool mandatory = true}) => Padding(
-        padding: const EdgeInsets.only(bottom: 13),
-        child: TextFormField(
-          controller: fields[key],
-          enabled: !busy,
-          decoration: InputDecoration(labelText: label),
-          keyboardType:
-              key == 'email' ? TextInputType.emailAddress : TextInputType.text,
-          validator: (v) {
-            if (mandatory && (v == null || v.trim().isEmpty)) return 'Required';
-            if (key == 'email' &&
-                !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v ?? '')) {
-              return 'Enter an email';
-            }
-            if (key == 'registration' &&
-                !RegExp(r'^[A-Za-z0-9-]{2,20}$').hasMatch(v ?? '')) {
-              return 'Check registration mark';
-            }
-            return null;
-          },
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 13),
+    child: TextFormField(
+      controller: fields[key],
+      enabled: !busy,
+      decoration: InputDecoration(labelText: label),
+      keyboardType: key == 'email'
+          ? TextInputType.emailAddress
+          : TextInputType.text,
+      validator: (v) {
+        if (mandatory && (v == null || v.trim().isEmpty)) return 'Required';
+        if (key == 'email' &&
+            !RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(v ?? '')) {
+          return 'Enter an email';
+        }
+        if (key == 'registration' &&
+            !RegExp(r'^[A-Za-z0-9-]{2,20}$').hasMatch(v ?? '')) {
+          return 'Check registration mark';
+        }
+        return null;
+      },
+    ),
+  );
   Widget airport(String label, String value, ValueChanged<String?> change) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 13),
-        child: DropdownButtonFormField<String>(
-          key: ValueKey('$label:$value'),
-          initialValue: value,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: label),
-          items: widget.catalog.airports
-              .map(
-                (a) => DropdownMenuItem(
-                  value: a['id'] as String,
-                  child: Text(
-                    "${a['city']} · ${a['icao']}",
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              )
-              .toList(),
-          onChanged: busy ? null : change,
+        child: OutlinedButton.icon(
+          onPressed: busy
+              ? null
+              : () async {
+                  final r = await selectAirports(
+                    context,
+                    widget.catalog,
+                    {value},
+                    title: label,
+                    maximum: 1,
+                  );
+                  if (r != null && mounted) change(r.first);
+                },
+          icon: const Icon(Icons.location_on_outlined),
+          label: Text('$label: ${widget.catalog.city(value)}'),
         ),
       );
   String reportedAt(dynamic value) {
@@ -241,277 +246,260 @@ class _OwnerPageState extends State<OwnerPage> {
       windows = (r['windows'] as List).cast<int>().toSet();
       locationConfirmed = false;
       contactConsent = false;
-      preferred = (r['preferredDestinations'] is List
-              ? (r['preferredDestinations'] as List).whereType<String>()
-              : [r['preferredDestination']].whereType<String>())
-          .where(
-            (id) =>
-                id.isNotEmpty &&
-                widget.catalog.airports.any((a) => a['id'] == id),
-          )
-          .toSet();
+      preferred =
+          (r['preferredDestinations'] is List
+                  ? (r['preferredDestinations'] as List).whereType<String>()
+                  : [r['preferredDestination']].whereType<String>())
+              .where(
+                (id) =>
+                    id.isNotEmpty &&
+                    widget.catalog.airports.any((a) => a['id'] == id),
+              )
+              .toSet();
     });
   }
 
   @override
   Widget build(BuildContext context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          const Text(
-            'Register your aircraft',
-            style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            'Private expression of interest. Aircraft are not bookable until a licensed operator and real offer are verified.',
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Form(
-                key: form,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const Text(
-                      'Aircraft details',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 14),
-                    input('registration', 'Aircraft registration'),
-                    input('aircraftType', 'Aircraft type'),
-                    input('ownerName', 'Owner or representative'),
-                    input('email', 'Contact email'),
-                    input(
-                      'operatorName',
-                      'Licensed operator (optional)',
-                      mandatory: false,
-                    ),
-                    input('aocNumber', 'AOC number (optional)',
-                        mandatory: false),
-                    DropdownButtonFormField<int>(
-                      key: ValueKey(seats),
-                      initialValue: seats,
-                      decoration: const InputDecoration(
-                        labelText: 'Passenger seats',
-                      ),
-                      items: List.generate(
-                        12,
-                        (i) => DropdownMenuItem(
-                            value: i + 1, child: Text('${i + 1}')),
-                      ),
-                      onChanged:
-                          busy ? null : (v) => setState(() => seats = v!),
-                    ),
-                    const SizedBox(height: 17),
-                    const Text(
-                      'Aircraft location',
-                      style:
-                          TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    airport(
-                        'Home airport', home, (v) => setState(() => home = v!)),
-                    airport(
-                      'Current airport',
-                      current,
-                      (v) => setState(() {
-                        current = v!;
-                        locationConfirmed = false;
-                      }),
-                    ),
-                    CheckboxListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: locationConfirmed,
-                      onChanged: busy
-                          ? null
-                          : (v) =>
-                              setState(() => locationConfirmed = v ?? false),
-                      title: const Text(
-                        'I confirm the current airport is accurate.',
-                      ),
-                    ),
-                    const Text(
-                      'Self-reported airport location, not GPS tracking. Update by resubmitting.',
-                    ),
-                    const SizedBox(height: 20),
-                    const Text(
-                      'Availability',
-                      style:
-                          TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: busy ? null : pickDestinations,
-                      icon: const Icon(Icons.flight_land),
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Text(
+        'Aircraft & availability',
+        style: TextStyle(fontSize: 27, fontWeight: FontWeight.w800),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Private expression of interest. Aircraft are not bookable until a licensed operator and real offer are verified.',
+      ),
+      const SizedBox(height: 16),
+      Card(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Form(
+            key: form,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Aircraft details',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 14),
+                input('registration', 'Aircraft registration'),
+                input('aircraftType', 'Aircraft type'),
+                input('ownerName', 'Owner or representative'),
+                input('email', 'Contact email'),
+                input(
+                  'operatorName',
+                  'Licensed operator (optional)',
+                  mandatory: false,
+                ),
+                input('aocNumber', 'AOC number (optional)', mandatory: false),
+                DropdownButtonFormField<int>(
+                  key: ValueKey(seats),
+                  initialValue: seats,
+                  decoration: const InputDecoration(
+                    labelText: 'Passenger seats',
+                  ),
+                  items: List.generate(
+                    12,
+                    (i) =>
+                        DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
+                  ),
+                  onChanged: busy ? null : (v) => setState(() => seats = v!),
+                ),
+                const SizedBox(height: 17),
+                const Text(
+                  'Aircraft location',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                airport('Home airport', home, (v) => setState(() => home = v!)),
+                airport(
+                  'Current airport',
+                  current,
+                  (v) => setState(() {
+                    current = v!;
+                    locationConfirmed = false;
+                  }),
+                ),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: locationConfirmed,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => locationConfirmed = v ?? false),
+                  title: const Text(
+                    'I confirm the current airport is accurate.',
+                  ),
+                ),
+                const Text(
+                  'Self-reported airport location, not GPS tracking. Update by resubmitting.',
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Availability',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : pickDestinations,
+                  icon: const Icon(Icons.flight_land),
+                  label: Text(
+                    preferred.isEmpty
+                        ? 'Any destination'
+                        : '${preferred.length} preferred destinations',
+                  ),
+                ),
+                if (preferred.isNotEmpty)
+                  Wrap(
+                    spacing: 6,
+                    children: preferred
+                        .map(
+                          (id) => InputChip(
+                            label: Text(widget.catalog.city(id)),
+                            onDeleted: busy
+                                ? null
+                                : () => setState(() => preferred.remove(id)),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => pickDate(false),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text(
+                    'From ${MaterialLocalizations.of(context).formatMonthYear(start)}',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: busy ? null : () => pickDate(true),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: Text(
+                    'Until ${MaterialLocalizations.of(context).formatMonthYear(end)}',
+                  ),
+                ),
+                const SizedBox(height: 12),
+                const Text('Days available'),
+                Wrap(
+                  spacing: 6,
+                  children: List.generate(
+                    7,
+                    (i) => FilterChip(
                       label: Text(
-                        preferred.isEmpty
-                            ? 'Any destination'
-                            : '${preferred.length} preferred destinations',
+                        ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i],
                       ),
-                    ),
-                    if (preferred.isNotEmpty)
-                      Wrap(
-                        spacing: 6,
-                        children: preferred
-                            .map(
-                              (id) => InputChip(
-                                label: Text(widget.catalog.city(id)),
-                                onDeleted: busy
-                                    ? null
-                                    : () =>
-                                        setState(() => preferred.remove(id)),
-                              ),
-                            )
-                            .toList(),
-                      ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: busy ? null : () => pickDate(false),
-                            child: Text('From ${dateText(start)}'),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: busy ? null : () => pickDate(true),
-                            child: Text('Until ${dateText(end)}'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    const Text('Days available'),
-                    Wrap(
-                      spacing: 6,
-                      children: List.generate(
-                        7,
-                        (i) => FilterChip(
-                          label: Text(
-                            [
-                              'Sun',
-                              'Mon',
-                              'Tue',
-                              'Wed',
-                              'Thu',
-                              'Fri',
-                              'Sat'
-                            ][i],
-                          ),
-                          selected: weekdays.contains(i),
-                          onSelected: busy
-                              ? null
-                              : (v) => setState(() {
-                                    if (v) {
-                                      weekdays.add(i);
-                                    } else {
-                                      weekdays.remove(i);
-                                    }
-                                  }),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text('Time windows'),
-                    Wrap(
-                      spacing: 6,
-                      children: List.generate(
-                        4,
-                        (i) => FilterChip(
-                          label: Text(widget.catalog.slots[i]),
-                          selected: windows.contains(i),
-                          onSelected: busy
-                              ? null
-                              : (v) => setState(() {
-                                    if (v) {
-                                      windows.add(i);
-                                    } else {
-                                      windows.remove(i);
-                                    }
-                                  }),
-                        ),
-                      ),
-                    ),
-                    CheckboxListTile(
-                      value: contactConsent,
-                      onChanged: busy
+                      selected: weekdays.contains(i),
+                      onSelected: busy
                           ? null
-                          : (v) => setState(() => contactConsent = v ?? false),
-                      title: const Text(
-                        'FlyPool may contact me about potential routes and aircraft verification.',
-                      ),
+                          : (v) => setState(() {
+                              if (v) {
+                                weekdays.add(i);
+                              } else {
+                                weekdays.remove(i);
+                              }
+                            }),
                     ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: busy ? null : submit,
-                      child: const Text('Register aircraft interest'),
-                    ),
-                    if (message.isNotEmpty) Text(message),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                const Text('Time windows'),
+                Wrap(
+                  spacing: 6,
+                  children: List.generate(
+                    4,
+                    (i) => FilterChip(
+                      label: Text(widget.catalog.slots[i]),
+                      selected: windows.contains(i),
+                      onSelected: busy
+                          ? null
+                          : (v) => setState(() {
+                              if (v) {
+                                windows.add(i);
+                              } else {
+                                windows.remove(i);
+                              }
+                            }),
+                    ),
+                  ),
+                ),
+                CheckboxListTile(
+                  value: contactConsent,
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => contactConsent = v ?? false),
+                  title: const Text(
+                    'FlyPool may contact me about potential routes and aircraft verification.',
+                  ),
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: busy ? null : submit,
+                  child: const Text('Register aircraft interest'),
+                ),
+                if (message.isNotEmpty) Text(message),
+              ],
             ),
           ),
-          const SizedBox(height: 16),
-          const Text(
-            'Your registrations',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
-          if (records.isEmpty) const Text('No aircraft registered.'),
-          for (final r in records)
-            Card(
-              child: ListTile(
-                title: Text("${r['registration']} · ${r['aircraftType']}"),
-                subtitle: Text(
-                  "Pending verification\nCurrent: ${widget.catalog.city(r['currentAirport'] as String)} (self-reported)\nReported: ${reportedAt(r['locationReportedAt'])}\n${r['startDate']} – ${r['endDate']}",
-                ),
-                isThreeLine: true,
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.edit),
-                      onPressed: () => edit(r),
-                      tooltip: 'Update registration',
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.delete_outline),
-                      onPressed: () async {
-                        await widget.store.withdrawAircraft(r['id'] as String);
-                        await load();
-                      },
-                      tooltip: 'Withdraw registration',
-                    ),
-                  ],
-                ),
-              ),
+        ),
+      ),
+      const SizedBox(height: 16),
+      const Text(
+        'Your registrations',
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      ),
+      if (records.isEmpty) const Text('No aircraft registered.'),
+      for (final r in records)
+        Card(
+          child: ListTile(
+            title: Text("${r['registration']} · ${r['aircraftType']}"),
+            subtitle: Text(
+              "Pending verification\nCurrent: ${widget.catalog.city(r['currentAirport'] as String)} (self-reported)\nReported: ${reportedAt(r['locationReportedAt'])}\n${r['startDate']} – ${r['endDate']}",
             ),
-          const SizedBox(height: 20),
-          const Text(
-            'Potential route matches',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-          ),
-          const Text(
-            'Only anonymised demand from at least three contacts in a compatible window. Not an allocation.',
-          ),
-          if (matches.isEmpty)
-            const Text('No compatible demand currently meets the threshold.'),
-          for (final m in matches)
-            Card(
-              child: ListTile(
-                title: Text(
-                  "${widget.catalog.city(m['from'] as String)} → ${widget.catalog.city(m['to'] as String)}",
+            isThreeLine: true,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.edit),
+                  onPressed: () => edit(r),
+                  tooltip: 'Update registration',
                 ),
-                subtitle: Text(
-                  "${m['date']} · ${widget.catalog.slots[m['slot'] as int]} · ${m['interested']} interested · ${m['seats']} aircraft seats",
+                IconButton(
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () async {
+                    await widget.store.withdrawAircraft(r['id'] as String);
+                    await load();
+                  },
+                  tooltip: 'Withdraw registration',
                 ),
-              ),
+              ],
             ),
-        ],
-      );
+          ),
+        ),
+      const SizedBox(height: 20),
+      const Text(
+        'Potential route matches',
+        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
+      ),
+      const Text(
+        'Only anonymised demand from at least three contacts in a compatible window. Not an allocation.',
+      ),
+      if (matches.isEmpty)
+        const Text('No compatible demand currently meets the threshold.'),
+      for (final m in matches)
+        Card(
+          child: ListTile(
+            title: Text(
+              "${widget.catalog.city(m['from'] as String)} → ${widget.catalog.city(m['to'] as String)}",
+            ),
+            subtitle: Text(
+              "${m['date']} · ${widget.catalog.slots[m['slot'] as int]} · ${m['interested']} interested · ${m['seats']} aircraft seats",
+            ),
+          ),
+        ),
+    ],
+  );
 }

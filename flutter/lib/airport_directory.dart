@@ -20,17 +20,17 @@ bool locatedAirport(Json a) => a['lat'] is num && a['lon'] is num;
 Color airportColor(Json a) => a['size'] == 'airstrip_candidate'
     ? _candidate
     : a['directoryOnly'] == true
-        ? _private
-        : _green;
+    ? _private
+    : _green;
 String airportCategory(Json a) => a['size'] == 'airstrip_candidate'
     ? 'Unverified airstrip candidate'
     : a['directoryOnly'] == true
-        ? 'Documented permission-controlled airfield'
-        : a['size'] == 'small_airport'
-            ? 'Small airfield'
-            : a['size'] == 'large_airport'
-                ? 'Large airport'
-                : 'Regional airport';
+    ? 'Documented permission-controlled airfield'
+    : a['size'] == 'small_airport'
+    ? 'Small airfield'
+    : a['size'] == 'large_airport'
+    ? 'Large airport'
+    : 'Regional airport';
 Offset mapPoint(Size size, double lon, double lat) {
   final scale = math.min(size.width / 385, size.height / 340);
   return Offset(
@@ -88,8 +88,8 @@ class UKMapPainter extends CustomPainter {
           ..color = dark
               ? const Color(0xff386962)
               : land['uk'] == true
-                  ? const Color(0xffb5d6c8)
-                  : const Color(0xffd4e4db),
+              ? const Color(0xffb5d6c8)
+              : const Color(0xffd4e4db),
       );
       canvas.drawPath(
         path,
@@ -131,8 +131,8 @@ class UKMapPainter extends CustomPainter {
           ..color = active
               ? const Color(0xff08785c)
               : dark
-                  ? const Color(0xff9cd7c1)
-                  : airportColor(a),
+              ? const Color(0xff9cd7c1)
+              : airportColor(a),
       );
     }
   }
@@ -175,8 +175,9 @@ class _AirportDirectoryState extends State<AirportDirectory> {
   List<Json> get results {
     final q = _search.text.trim().toLowerCase();
     return widget.catalog.directory.where((a) {
-      final o =
-          a['operatorDetails'] is Map ? a['operatorDetails'] as Map : const {};
+      final o = a['operatorDetails'] is Map
+          ? a['operatorDetails'] as Map
+          : const {};
       return (region.isEmpty || a['region'] == region) &&
           (kind.isEmpty ||
               (kind == 'catalog' && a['directoryOnly'] != true) ||
@@ -195,8 +196,21 @@ class _AirportDirectoryState extends State<AirportDirectory> {
     }).toList();
   }
 
+  final _detailKey = GlobalKey();
   void select(Json a) {
     setState(() => selected = a);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final detailContext = _detailKey.currentContext;
+      if (mounted && detailContext != null) {
+        Scrollable.ensureVisible(
+          detailContext,
+          alignment: 0.04,
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 220),
+        );
+      }
+    });
   }
 
   void changed() {
@@ -226,87 +240,92 @@ class _AirportDirectoryState extends State<AirportDirectory> {
   }
 
   Widget map(List<Json> list) => SizedBox(
-        height: 300,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(16),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final size = Size(box.maxWidth, box.maxHeight);
-              return Stack(
-                children: [
-                  InteractiveViewer(
-                    transformationController: _transform,
-                    minScale: 1,
-                    maxScale: 8,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (e) {
-                        Json? nearest;
-                        double best = 16 / _transform.value.getMaxScaleOnAxis();
-                        for (final a in list.where(locatedAirport)) {
-                          final d = (airportPoint(size, a) - e.localPosition)
-                              .distance;
-                          if (d < best) {
-                            best = d;
-                            nearest = a;
-                          }
-                        }
-                        if (nearest != null) select(nearest);
-                      },
-                      child: CustomPaint(
-                        size: size,
-                        painter: UKMapPainter(
-                          widget.catalog.coastlines,
-                          list,
-                          selected: selected?['id']?.toString(),
-                        ),
-                      ),
+    height: 300,
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final size = Size(box.maxWidth, box.maxHeight);
+          return Stack(
+            children: [
+              InteractiveViewer(
+                transformationController: _transform,
+                minScale: 1,
+                maxScale: 8,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTapUp: (e) {
+                    Json? nearest;
+                    double best = 16 / _transform.value.getMaxScaleOnAxis();
+                    for (final a in list.where(locatedAirport)) {
+                      final d =
+                          (airportPoint(size, a) - e.localPosition).distance;
+                      if (d < best) {
+                        best = d;
+                        nearest = a;
+                      }
+                    }
+                    if (nearest != null) select(nearest);
+                  },
+                  child: CustomPaint(
+                    size: size,
+                    painter: UKMapPainter(
+                      widget.catalog.coastlines,
+                      list,
+                      selected: selected?['id']?.toString(),
+                      dark: Theme.of(context).brightness == Brightness.dark,
                     ),
                   ),
-                  Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Material(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      child: IconButton(
-                        tooltip: 'Reset map zoom',
-                        onPressed: () => _transform.value = Matrix4.identity(),
-                        icon: const Icon(Icons.center_focus_strong),
-                      ),
-                    ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                right: 8,
+                child: Material(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  child: IconButton(
+                    tooltip: 'Reset map zoom',
+                    onPressed: () => _transform.value = Matrix4.identity(),
+                    icon: const Icon(Icons.center_focus_strong),
                   ),
-                ],
-              );
-            },
-          ),
-        ),
-      );
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
   Widget detail(Json a) {
-    final o =
-        a['operatorDetails'] is Map ? a['operatorDetails'] as Map : const {};
-    final d =
-        a['referenceDetails'] is Map ? a['referenceDetails'] as Map : const {};
-    final directions =
-        a['directions'] is Map ? a['directions'] as Map : const {};
-    final runway = o['publishedRunway'] ??
+    final o = a['operatorDetails'] is Map
+        ? a['operatorDetails'] as Map
+        : const {};
+    final d = a['referenceDetails'] is Map
+        ? a['referenceDetails'] as Map
+        : const {};
+    final directions = a['directions'] is Map
+        ? a['directions'] as Map
+        : const {};
+    final runway =
+        o['publishedRunway'] ??
         (d['runways'] is List
             ? (d['runways'] as List)
-                .map((r) {
-                  final dims = [
-                    if (r['lengthFt'] is num)
-                      '${(r['lengthFt'] * .3048).round()} m',
-                    if (r['widthFt'] is num)
-                      '${(r['widthFt'] * .3048).round()} m',
-                  ].join(' × ');
-                  return [
-                    if (dims.isNotEmpty) dims,
-                    if (r['surface'] != null) r['surface'],
-                    if (r['listedClosed'] == true) 'Listed closed',
-                  ].join(' · ');
-                })
-                .where((v) => v.isNotEmpty)
-                .join('; ')
+                  .map((r) {
+                    final dims = [
+                      if (r['lengthFt'] is num)
+                        '${(r['lengthFt'] * .3048).round()} m',
+                      if (r['widthFt'] is num)
+                        '${(r['widthFt'] * .3048).round()} m',
+                    ].join(' × ');
+                    return [
+                      if (dims.isNotEmpty) dims,
+                      if (r['surface'] != null) r['surface'],
+                      if (r['listedClosed'] == true) 'Listed closed',
+                    ].join(' · ');
+                  })
+                  .where((v) => v.isNotEmpty)
+                  .join('; ')
             : null);
     final fields = <String, dynamic>{
       'Type': airportCategory(a),
@@ -337,7 +356,8 @@ class _AirportDirectoryState extends State<AirportDirectory> {
       'Airfield reference': d['sourceUrl'] ?? a['source'],
       'Wikipedia': d['wiki'],
     };
-    final eligible = a['directoryOnly'] != true &&
+    final eligible =
+        a['directoryOnly'] != true &&
         widget.catalog.airports.any((v) => v['id'] == a['id']);
     return Card(
       child: Padding(
@@ -497,12 +517,23 @@ class _AirportDirectoryState extends State<AirportDirectory> {
         const SizedBox(height: 12),
         map(list),
         const SizedBox(height: 6),
-        const Wrap(
+        Wrap(
           spacing: 12,
           children: [
-            Text('● Catalogue', style: TextStyle(color: _green)),
-            Text('● Private', style: TextStyle(color: Color(0xff7854a5))),
-            Text('● Candidate', style: TextStyle(color: Color(0xff52666e))),
+            Text(
+              '● Catalogue',
+              style: TextStyle(color: Theme.of(context).colorScheme.primary),
+            ),
+            Text(
+              '● Private',
+              style: TextStyle(color: Theme.of(context).colorScheme.tertiary),
+            ),
+            Text(
+              '● Candidate',
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
         const Text(
@@ -510,7 +541,8 @@ class _AirportDirectoryState extends State<AirportDirectory> {
           style: TextStyle(fontSize: 12),
         ),
         const SizedBox(height: 10),
-        if (selected != null) detail(selected!),
+        if (selected != null)
+          KeyedSubtree(key: _detailKey, child: detail(selected!)),
         Text(
           '${list.length} matching locations',
           style: Theme.of(context).textTheme.titleMedium,

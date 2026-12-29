@@ -18,9 +18,9 @@ class Catalog {
   static Future<Catalog> load() async {
     final j =
         jsonDecode(await rootBundle.loadString('assets/catalog.json')) as Json;
-    final d = jsonDecode(
-      await rootBundle.loadString('assets/airport-directory.json'),
-    ) as Json;
+    final d =
+        jsonDecode(await rootBundle.loadString('assets/airport-directory.json'))
+            as Json;
     return Catalog(
       (j['airports'] as List).cast<Json>(),
       (j['slots'] as List).cast<String>(),
@@ -29,10 +29,12 @@ class Catalog {
     );
   }
 
-  String city(String id) => airports.firstWhere(
-        (a) => a['id'] == id,
-        orElse: () => {'city': id},
-      )['city'] as String;
+  String city(String id) =>
+      airports.firstWhere(
+            (a) => a['id'] == id,
+            orElse: () => {'city': id},
+          )['city']
+          as String;
 }
 
 String dateText(DateTime d) =>
@@ -74,10 +76,10 @@ Json reserveFlight(Json f, int n) {
 
 String bookingStatus(List<Json> flights, [String? paymentStatus]) =>
     flights.any((f) => f['status'] == 'cancelled')
-        ? 'cancelled'
-        : flights.every((f) => f['status'] == 'confirmed')
-            ? (paymentStatus == 'sandbox_paid' ? 'sandbox_paid' : 'payment_due')
-            : 'provisional';
+    ? 'cancelled'
+    : flights.every((f) => f['status'] == 'confirmed')
+    ? (paymentStatus == 'sandbox_paid' ? 'sandbox_paid' : 'payment_due')
+    : 'provisional';
 String statusLabel(String s) =>
     const {
       'filling': 'Filling seats',
@@ -105,6 +107,51 @@ void validateJourney(Json out, Json? back, int n) {
   }
 }
 
+// Mirrors the cloud interest contract: one to 36 alternatives in a single
+// expression of interest. Return options must mirror outward routes.
+void validateInterestOptions(List<Json> out, List<Json>? back, int people) {
+  if (out.isEmpty ||
+      out.length > 36 ||
+      (back != null && back.length != out.length)) {
+    throw Exception('Choose between 1 and 36 route options.');
+  }
+  for (var i = 0; i < out.length; i++) {
+    final outward = out[i], inbound = back?[i];
+    validateJourney(outward, inbound, people);
+    final ow = interestWindows(outward),
+        bw = inbound == null ? <int>[] : interestWindows(inbound);
+    if (inbound != null &&
+        outward['date'] == inbound['date'] &&
+        ow.isNotEmpty &&
+        bw.isNotEmpty &&
+        bw.any((b) => ow.any((o) => b <= o))) {
+      throw Exception(
+        'For a same-day return, every return window must follow the outward windows.',
+      );
+    }
+  }
+}
+
+List<int> interestWindows(Json l) {
+  if (l['slots'] is List) {
+    return (l['slots'] as List).whereType<int>().toSet().toList()..sort();
+  }
+  return l['slot'] is int ? [l['slot'] as int] : [];
+}
+
+String interestTimeLabels(Catalog catalog, dynamic value) => interestLegs(value)
+    .map((leg) {
+      final windows = interestWindows(leg);
+      return windows.isEmpty
+          ? 'Any time'
+          : windows
+                .where((w) => w >= 0 && w < catalog.slots.length)
+                .map((w) => catalog.slots[w])
+                .join(', ');
+    })
+    .toSet()
+    .join(' / ');
+
 List<Json> interestLegs(dynamic value) {
   if (value is Map) return [Map<String, dynamic>.from(value)];
   if (value is List) {
@@ -118,22 +165,23 @@ List<Json> interestLegs(dynamic value) {
 
 String interestRoute(Catalog cat, dynamic value) {
   final routes = interestLegs(value)
-      .map((l) =>
-          "${cat.city(l['from']?.toString() ?? 'Unknown')} → ${cat.city(l['to']?.toString() ?? 'Unknown')}")
+      .map(
+        (l) =>
+            "${cat.city(l['from']?.toString() ?? 'Unknown')} → ${cat.city(l['to']?.toString() ?? 'Unknown')}",
+      )
       .toSet()
       .toList();
   return routes.isEmpty ? 'Unknown route' : routes.join(' / ');
 }
 
-String interestDates(dynamic value) => interestLegs(value)
-    .map((l) => l['date']?.toString() ?? 'Unknown date')
-    .toSet()
-    .join(' / ');
+String interestDates(dynamic value) => interestLegs(
+  value,
+).map((l) => l['date']?.toString() ?? 'Unknown date').toSet().join(' / ');
 List<String> preferredDestinations(Json a) => a['preferredDestinations'] is List
     ? (a['preferredDestinations'] as List).whereType<String>().toList()
     : a['preferredDestination'] is String && a['preferredDestination'] != ''
-        ? [a['preferredDestination'] as String]
-        : [];
+    ? [a['preferredDestination'] as String]
+    : [];
 // Local preview only; cloud matching is authoritative.
 List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
   final unique = <String, Json>{};
@@ -141,7 +189,7 @@ List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
     if (i['contactConsent'] != true || i['contactEmail'] == null) continue;
     for (final l in [
       ...interestLegs(i['outbound']),
-      ...interestLegs(i['inbound'])
+      ...interestLegs(i['inbound']),
     ]) {
       if ((l['date'] as String).compareTo(dateText(DateTime.now())) < 0) {
         continue;
@@ -173,8 +221,12 @@ List<Json> localOwnerMatches(List<Json> interests, List<Json> aircraft) {
       if (a['currentAirport'] != from && a['homeAirport'] != from) continue;
       int best = 0, bestSlot = 0, contacts = 0;
       for (final w in (a['windows'] as List).cast<int>()) {
-        final candidates =
-            ls.where((l) => l['slot'] == null || l['slot'] == w).toList();
+        final candidates = ls
+            .where(
+              (l) =>
+                  interestWindows(l).isEmpty || interestWindows(l).contains(w),
+            )
+            .toList();
         final count = candidates.fold<int>(
           0,
           (sum, l) => sum + (l['passengers'] as int),

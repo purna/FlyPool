@@ -46,7 +46,10 @@ export function aggregateDemand(interests,now='0000-00-00'){
   const key=[l.from,l.to,l.date].join('|');
   const g=groups.get(key)||{from:l.from,to:l.to,date:l.date,people:0,requests:0,flexible:0,flexRequests:0,windows:[0,0,0,0],windowRequests:[0,0,0,0]};
   g.people+=passengers;g.requests++;
-  if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
+  if(Array.isArray(l.slots)&&l.slots.length){
+   // Alternative windows count once per route/day and once in each eligible window.
+   for(const w of new Set(l.slots))if(Number.isInteger(w)&&w>=0&&w<4){g.windows[w]+=passengers;g.windowRequests[w]++}
+  }else if(l.slot===null){g.flexible+=passengers;g.flexRequests++}else if(Number.isInteger(l.slot)&&l.slot>=0&&l.slot<4){g.windows[l.slot]+=passengers;g.windowRequests[l.slot]++}
   groups.set(key,g);
  }
  return [...groups.values()].sort((a,b)=>b.people-a.people||a.date.localeCompare(b.date));
