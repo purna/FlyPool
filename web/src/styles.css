@@ -280,3 +280,27 @@ html.theme-dark .facts-heading{color:#9db8b2}html.theme-dark .operator-heading{c
 .picker-tip-attrib{position:absolute;right:2px;bottom:2px;font-size:8px;color:#0b2020;background:#ffffffad;padding:0 4px;border-radius:4px}
 .message-new{border-left:4px solid var(--brand,#2f7a5e)}
 .message-card p{white-space:pre-wrap}
+
+/* Accessible homepage introduction: user-initiated playback, no extra overlays. */
+.flypool-intro{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr);gap:26px;align-items:center;margin:0 0 24px}
+.flypool-intro-copy,.flypool-intro-media{min-width:0}
+.flypool-intro-copy h2{font-size:clamp(22px,3vw,32px);margin:0 0 10px}
+.flypool-intro-copy>p{line-height:1.6;font-size:15px}
+.flypool-intro-copy>.info{margin:14px 0 0}
+.flypool-intro-actions{display:grid;gap:8px;margin:18px 0 0}
+.flypool-intro-actions button{display:flex;align-items:center;justify-content:space-between;min-height:48px;width:100%;text-align:left;white-space:normal;margin:0;gap:6px}
+.flypool-intro-media video{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#10353c;border-radius:14px}
+.flypool-intro-media video:focus-visible,.flypool-intro-transcript summary:focus-visible{outline:3px solid #81cfad;outline-offset:3px}
+.flypool-intro-transcript{margin:10px 0 0;font-size:13px}
+.flypool-intro-transcript summary{cursor:pointer;font-weight:700;color:var(--green);min-height:44px;display:flex;align-items:center;gap:8px}
+.flypool-intro-transcript summary::before{content:'▸'}
+.flypool-intro-transcript[open] summary::before{content:'▾'}
+.flypool-intro-transcript p{line-height:1.55}
+html.theme-dark .flypool-intro-transcript summary{color:#a5ebc5}
+@media(max-width:760px){
+ .flypool-intro{grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:14px}
+ .flypool-intro-media{grid-row:2}
+ .flypool-intro-copy>p{font-size:14px}
+ .flypool-intro-actions{margin-top:12px}
+ .flypool-intro-media video{border-radius:10px}
+}

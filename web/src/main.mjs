@@ -18,6 +18,31 @@ const optionAirports=airports.map(a=>`<option value="${a.id}">${a.city} · ${a.i
 const optionSlots=slots.map((s,i)=>`<option value="${i}">${s}</option>`).join('')+'<option value="flex">Any window</option>';
 $('#app').innerHTML=`<header class="top"><a class="brand" href="#search" aria-label="FlyPool home"><img class="brandmark" src="./brand/logo-animated.svg" width="44" height="44" alt=""><span>Fly<span>Pool</span><small>FLY LOCAL. FLY DIRECT.</small></span></a><nav id="mainNav"><button class="nav active" data-tab="search">Register travel interest</button><button class="nav" data-tab="airports">Airports</button><button class="nav" data-tab="bookings">My interests</button><button class="nav" data-tab="owner">Aircraft owners</button><button class="nav" data-tab="airstrip">Airstrip owners</button><button class="nav" data-tab="operator" id="adminNav" hidden>Demand dashboard</button><button class="nav" data-tab="account">Account</button></nav><div class="top-actions"><div class="mode" id="mode">Connecting…</div><button id="menuToggle" class="menu-toggle" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="mainNav"><span class="menu-icon" aria-hidden="true"></span></button></div></header>
 <main><section id="search"><div class="hero"><div><div class="eyebrow">REGISTER YOUR INTEREST · UK REGIONAL AIR TRAVEL</div><h1>Fly local. Fly direct.<br><em>Fly together.</em></h1><p>Tell us where you want to fly. We’ll explore matching journeys with aircraft-owner interest and licensed operators.</p><div class="hero-note"><span>✦</span> Up to 12 passengers <span>·</span> Flexible departure windows</div></div><div class="map" id="map"></div></div>
+<section class="panel flypool-intro" aria-labelledby="flypoolIntroHeading">
+  <div class="flypool-intro-copy">
+    <h2 id="flypoolIntroHeading">Discover FlyPool</h2>
+    <p>In 42 seconds, discover how shared regional travel could work and how you can help shape it.</p>
+    <div class="flypool-intro-actions">
+      <button type="button" class="primary" id="introPassenger">Register travel interest <span aria-hidden="true">→</span></button>
+      <button type="button" class="airport-secondary" id="introAircraft">Register aircraft interest <span aria-hidden="true">→</span></button>
+    </div>
+    <p class="info">Expressions of interest only. There are no bookings or payments yet.</p>
+  </div>
+  <div class="flypool-intro-media">
+    <video id="flypoolIntroVideo" controls playsinline preload="none" poster="./media/flypool-intro-poster.jpg" aria-label="FlyPool introduction video, 42 seconds">
+      <source src="./media/flypool-intro.mp4" type="video/mp4">
+      <track kind="captions" src="./media/flypool-intro.en.vtt" srclang="en-GB" label="English (UK)" default>
+      Your browser does not support video playback. <a href="./media/flypool-intro.mp4">Download the introduction video.</a>
+    </video>
+    <details class="flypool-intro-transcript">
+      <summary>Read the video transcript</summary>
+      <p>Imagine a new way to travel across the UK. FlyPool is exploring the potential for shared journeys between regional airports, using smaller aircraft.</p>
+      <p>The idea is simple. People interested in similar routes could share the available seats, bringing together enough demand for a flight.</p>
+      <p>If you're a passenger, choose where you'd like to fly and when, then register your interest. Aircraft owners and licensed operators can tell us where they're based and when they might be available.</p>
+      <p>We're building the community first. There are no bookings or payments yet, and any future flights would need an approved operator. Visit FlyPool, register your interest, and help shape the next chapter of regional travel.</p>
+    </details>
+  </div>
+</section>
 <div class="search-grid"><section class="panel form-panel"><div class="section-heading"><div><h2>Register travel interest</h2><p>Tell us where and when you would travel.</p></div><span class="small-icon">↗</span></div>
 <form id="bookingForm"><div class="segments"><button type="button" class="selected" data-trip="return">Return</button><button type="button" data-trip="one">One way</button></div>
 <div class="route-fields">
@@ -262,9 +287,21 @@ function renderAccountSettings(){
  panel.querySelectorAll('input[type=checkbox]').forEach(x=>x.onchange=save);
 }
 function routeCard(r){return `<article class="panel booking"><div class="section-heading"><h2>${safe(label(r.from))} → ${safe(label(r.to))}</h2><span class="pill filling">${r.people} interested</span></div><p>${safe(r.date)} · ${r.requests} distinct email contacts (unverified)</p><div class="demand-windows">${r.windows.map((n,i)=>`<div><span>${slots[i]}</span><strong>${n}</strong><div class="bar"><i style="width:${r.people?100*n/r.people:0}%"></i></div></div>`).join('')}</div><p>Flexible window: ${r.flexible} (counted once, not allocated)</p></article>`}
-async function switchTab(next){tab=next;document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==next);document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.tab===next));if(next==='search'||next==='airports'||!store)return;if(next==='owner'){await loadOwners();return}if(next==='airstrip'){await loadStrips();return}if(next==='operator'){loadMessages()}if(next==='account'){await loadAccount();return}if(next==='privacy'||next==='terms'||next==='contact')return;
+async function switchTab(next){const intro=$('#flypoolIntroVideo');if(next!=='search'&&intro&&!intro.paused)intro.pause();tab=next;document.querySelectorAll('main>section').forEach(s=>s.hidden=s.id!==next);document.querySelectorAll('.nav').forEach(b=>b.classList.toggle('active',b.dataset.tab===next));if(next==='search'||next==='airports'||!store)return;if(next==='owner'){await loadOwners();return}if(next==='airstrip'){await loadStrips();return}if(next==='operator'){loadMessages()}if(next==='account'){await loadAccount();return}if(next==='privacy'||next==='terms'||next==='contact')return;
  const target=next==='bookings'?$('#bookingList'):$('#operatorList');target.innerHTML='<p>Loading…</p>';try{if(next==='bookings'){const is=await store.interests();target.innerHTML=is.length?is.map(interestCard).join(''):'<div class="panel empty"><h2>No travel interests yet</h2><p>Register your preferred route to get started.</p></div>';target.querySelectorAll('.withdraw-interest').forEach(b=>b.onclick=async()=>{try{await store.withdrawInterest(b.dataset.id);await switchTab('bookings')}catch(e){target.textContent=e.message}})}
  else{const data=await store.demandDashboard();target.innerHTML=`<div class="panel demand-summary"><h2>${data.routes.length} route-date groups</h2><p>${data.matches.length} possible aircraft/route matches. Passenger counts are unverified expressions of interest, not bookings. Flexible passengers are not counted in multiple route totals. Matches are alternatives, not allocations.</p>${data.capped?'<p>Dataset limit reached; results incomplete.</p>':''}</div>`+(data.corridors?.length?`<div class="panel demand-summary"><h2>Highest-interest routes</h2>${data.corridors.map(c=>`<div class="corridor"><strong>${safe(label(c.from))} → ${safe(label(c.to))}</strong><span>${c.passengerLegs} interested passenger-legs · ${c.routeDays} dates</span></div>`).join('')}</div>`:'')+data.routes.map(routeCard).join('')+(data.matches.length?`<div class="panel demand-summary"><h2>Potential matches</h2>${data.matches.map(matchCard).join('')}</div>`:'<div class="panel empty">No matching aircraft availability registered.</div>') }}catch(e){target.textContent=e.message}}
+// Homepage introduction CTAs use the existing registration forms.
+$('#introPassenger').onclick=()=>{
+  $('#bookingForm').scrollIntoView?.({block:'start',behavior:'auto'});
+  $('#bookingForm button')?.focus({preventScroll:true});
+};
+$('#introAircraft').onclick=async()=>{
+  await switchTab('owner');
+  const heading=$('#owner h1');
+  heading?.setAttribute('tabindex','-1');
+  heading?.scrollIntoView?.({block:'start',behavior:'auto'});
+  heading?.focus({preventScroll:true});
+};
 document.querySelectorAll('.nav').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));document.querySelectorAll('.footer-link').forEach(a=>a.onclick=e=>{e.preventDefault();switchTab(a.dataset.tab)});$('.brand').onclick=e=>{e.preventDefault();switchTab('search')};$('#reset').onclick=()=>{store.reset();invalidate();switchTab('search')};
 // Hamburger menu: toggles the nav on small screens; any nav choice closes it.
 const menuToggle=$('#menuToggle'),mainNav=$('#mainNav');
